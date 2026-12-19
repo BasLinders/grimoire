@@ -278,10 +278,9 @@ else:
     if index_dir and _index_is_fresh(index_dir, ...):
         engine.corpus = SemanticRetriever.from_index(index_dir, embed_fn=engine.embed)
 ```
-(present identically in `load_agent`
-[`chat_app.py:190-199`](../grimoire_ai/ui/chat_app.py#L190-L199) and
-`load_engine`
-[`chat_app.py:322-337`](../grimoire_ai/ui/chat_app.py#L322-L337))
+(at the time, present identically in both `load_agent` and `load_engine`;
+both now share `_load_or_build_model_index` in
+[`chat_parts/loading.py:181-186`](../grimoire_ai/ui/chat_parts/loading.py#L181-L186))
 
 The native "Model (decoder embeddings)" branch has a full `RagIndex`
 freshness check (MD5-hashed sources + checkpoint, with an mtime-based

@@ -111,7 +111,7 @@ def test_make_cross_encoder_score_fn_raises_importerror_when_missing() -> None:
 
 def test_make_cross_encoder_score_fn_passes_device_through() -> None:
     """The device kwarg must reach CrossEncoder's own constructor, not be
-    dropped -- callers (chat_app.py) pass the engine's already-resolved
+    dropped -- callers (ui/chat_parts/loading.py) pass the engine's already-resolved
     device explicitly so the reranker never independently auto-detects a
     different device than the rest of the engine is running on (e.g. when
     the engine was explicitly pinned to CPU for int8 quantization)."""
