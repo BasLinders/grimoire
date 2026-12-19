@@ -18,7 +18,7 @@ mitigation, not an active bug).
 calibration signal, not a decode bug. Documented for awareness, not
 necessarily actionable.
 
-`BPETokenizer.decode()` (`grimoire_ai/llm/tokenizer/bpe.py:499-539`)
+`BPETokenizer.decode()` (`grimoire_ai/llm/tokenizer/bpe.py:454-494`)
 accumulates every predicted token's raw bytes into one buffer across the
 whole decode call, then decodes once with `bytes.decode("utf-8",
 errors="replace")` — the standard Python fallback for malformed UTF-8,
