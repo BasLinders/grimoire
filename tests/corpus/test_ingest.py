@@ -18,17 +18,15 @@ Gate criteria:
 - _clean: collapses whitespace and blank lines.
 """
 
-import io
-import json
 import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from grimoire_ai.corpus.cleaning import _clean
 from grimoire_ai.corpus.ingest import (
     CleaningLevel,
-    _clean,
     _url_to_filename,
     from_directory,
     from_file,
@@ -252,7 +250,7 @@ def test_from_pdf_missing_file_raises() -> None:
 
 def test_table_to_markdown_basic() -> None:
     """_table_to_markdown should produce a pipe table with a separator row."""
-    from grimoire_ai.corpus.ingest import _table_to_markdown
+    from grimoire_ai.corpus.readers import _table_to_markdown
 
     table = [
         ["STR", "DEX", "CON"],
@@ -267,7 +265,7 @@ def test_table_to_markdown_basic() -> None:
 
 def test_table_to_markdown_empty_cells() -> None:
     """Empty/None cells should be replaced with a space, not break the table."""
-    from grimoire_ai.corpus.ingest import _table_to_markdown
+    from grimoire_ai.corpus.readers import _table_to_markdown
 
     table = [["A", None, "C"], [None, "B", None]]
     md = _table_to_markdown(table)
@@ -277,7 +275,7 @@ def test_table_to_markdown_empty_cells() -> None:
 
 def test_table_to_markdown_empty_table() -> None:
     """An all-empty table should return an empty string."""
-    from grimoire_ai.corpus.ingest import _table_to_markdown
+    from grimoire_ai.corpus.readers import _table_to_markdown
 
     assert _table_to_markdown([]) == ""
     assert _table_to_markdown([[None, None]]) == ""
@@ -288,7 +286,7 @@ def test_table_to_markdown_empty_table() -> None:
 # ---------------------------------------------------------------------------
 
 def test_from_docx_extracts_paragraphs() -> None:
-    docx_mod = pytest.importorskip("docx")
+    pytest.importorskip("docx")
     from docx import Document
     from grimoire_ai.corpus.ingest import from_docx
 
