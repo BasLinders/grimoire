@@ -1,0 +1,34 @@
+name: Pull Request Checks
+
+# Checks the pull request itself, not the code: a conventional title, and a
+# changelog fragment in changes/ when the change is visible to users. See
+# changes/README.md. Re-runs when the title is edited.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  title-and-changelog:
+    name: Title and changelog fragment
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check title and fragments
+        # The title goes through an environment variable, never into the
+        # script text, so it cannot inject shell commands.
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          BASE_REF: ${{ github.base_ref }}
+        run: python tools/changelog.py check --base "origin/$BASE_REF" --title "$PR_TITLE"
