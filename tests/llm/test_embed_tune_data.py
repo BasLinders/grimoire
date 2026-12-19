@@ -270,3 +270,17 @@ class TestCollateQAPairs:
         assert a_ids.shape[0] == 2
         assert q_ids.shape == q_mask.shape
         assert a_ids.shape == a_mask.shape
+
+
+def test_moved_names_still_import_from_embed_tune():
+    # #222 moved these to embed_tune_data; the old import path stays valid.
+    from grimoire_ai.llm.training import embed_tune, embed_tune_data
+
+    for name in (
+        "PassageDataset",
+        "QAPairDataset",
+        "collate_passages",
+        "collate_qa_pairs",
+        "DocumentGroupedBatchSampler",
+    ):
+        assert getattr(embed_tune, name) is getattr(embed_tune_data, name)
