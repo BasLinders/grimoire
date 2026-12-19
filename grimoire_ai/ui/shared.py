@@ -10,7 +10,7 @@ sites in the original single-file ``app.py`` before the split, not guessed.
 Training-only streaming machinery (``_stream_task``, ``_wrap_with_buttons``,
 ``_stream_training``, the stop-event registry, ``_fmt_elapsed``) is NOT
 here -- Chat streams directly via ``InferenceEngine.chat_stream`` and never
-touches that machinery, so it lives in ``train_app.py`` instead.
+touches that machinery, so it lives in ``train_tabs/streaming.py`` instead.
 """
 
 import os

@@ -220,7 +220,8 @@ Analyse the user's message text before generation and adjust generation defaults
 
 | File | Relevance |
 |------|-----------|
-| `grimoire_ai/ui/train_app.py` | Training/eval UI components (2,294 lines) |
+| `grimoire_ai/ui/train_app.py` | Training/eval UI entry point; assembles the tabs in `ui/train_tabs/` |
+| `grimoire_ai/ui/train_tabs/` | One module per training/eval tab (logic + layout), plus shared `streaming` and `autofill` helpers |
 | `grimoire_ai/ui/chat_app.py` | Chat UI components (970 lines) |
 | `grimoire_ai/ui/shared.py` | Helpers/theme/chrome shared by both UIs (550 lines) |
 | `grimoire_ai/llm/model/config.py` | `TransformerConfig`, preset definitions |
