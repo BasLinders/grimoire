@@ -83,7 +83,7 @@ class TransformerConfig:
         retro_layers: Which ``TransformerBlock`` indices (0-indexed) get a
             Chunked Cross-Attention sublayer (see
             ``chunked_cross_attention.py`` and
-            ``docs/architecture_optimization.md`` item #3). ``None``
+            ``docs/history/architecture_optimization.md`` item #3). ``None``
             (default) disables RETRO entirely — no CCA modules are built and
             ``forward()`` behaves exactly as it always has. A model built
             with ``retro_layers`` set still runs normally when
@@ -91,7 +91,7 @@ class TransformerConfig:
             just pass their input through unchanged (pure residual, no-op)
             until retrieval is actually wired up.
         n_predict: Number of extra Multi-Token Prediction heads (see
-            ``docs/architecture_optimization.md`` item #2). ``0`` (default)
+            ``docs/history/architecture_optimization.md`` item #2). ``0`` (default)
             disables MTP entirely — ``GrimoireTransformer`` builds no extra
             modules and ``forward()`` behaves exactly as it always has. When
             positive, the model gains ``n_predict`` auxiliary heads used

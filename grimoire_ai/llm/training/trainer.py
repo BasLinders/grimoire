@@ -53,10 +53,10 @@ Mixed precision (bf16/fp16 AMP)
 
     On CPU and MPS (Apple Silicon) the scaler is a no-op and the autocast
     context is skipped — training still runs on the GPU on MPS, just
-    without mixed precision (see ``docs/speed_optimization.md`` item #6 for
+    without mixed precision (see ``docs/history/speed_optimization.md`` item #6 for
     scoping MPS's own bf16-without-GradScaler path, not yet implemented).
 
-RETRO neighbor retrieval (optional, docs/architecture_optimization.md item #3)
+RETRO neighbor retrieval (optional, docs/history/architecture_optimization.md item #3)
     When ``neighbor_ids`` is supplied (an array from
     ``scripts/retrieval/build_retrieval_neighbors.py``, aligned to
     ``train_dataset``'s window order), ``train_dataset`` is wrapped in
@@ -81,7 +81,7 @@ RETRO neighbor retrieval (optional, docs/architecture_optimization.md item #3)
     second (validation-aligned) neighbor-ids array, not just a code change.
 
 
-Multi-Token Prediction (optional, docs/architecture_optimization.md item #2)
+Multi-Token Prediction (optional, docs/history/architecture_optimization.md item #2)
     When ``model.config.n_predict > 0``, an auxiliary loss from the extra
     prediction heads is added to the primary next-token loss, weighted by
     ``mtp_loss_weight``. ``evaluate()`` deliberately excludes it so

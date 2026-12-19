@@ -1,4 +1,4 @@
-"""Tests for Chunked Cross-Attention / RETRO wiring (docs/architecture_optimization.md item #3).
+"""Tests for Chunked Cross-Attention / RETRO wiring (docs/history/architecture_optimization.md item #3).
 
 Three layers, mirroring the coverage style used for MLA:
 - ``TransformerConfig.retro_layers``: default/validation.

@@ -243,7 +243,7 @@ def build_chat_app() -> gr.Blocks:
                          "repeating loop ('does does does...' or short-phrase loops), "
                          "instead of just discounting it like repetition_penalty does. "
                          "Structural backstop, decode-time only — see "
-                         "docs/architecture_optimization.md item #5.",
+                         "docs/history/architecture_optimization.md item #5.",
                 )
 
             # When adaptive temperature is enabled the manual slider is

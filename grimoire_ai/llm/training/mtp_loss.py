@@ -1,4 +1,4 @@
-"""Multi-Token Prediction auxiliary loss (docs/architecture_optimization.md item #2).
+"""Multi-Token Prediction auxiliary loss (docs/history/architecture_optimization.md item #2).
 
 When ``model.config.n_predict > 0``, an auxiliary loss is added: each
 of the model's ``n_predict`` extra heads predicts a token further

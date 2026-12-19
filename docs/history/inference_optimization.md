@@ -38,17 +38,17 @@ but not its sibling.
 x = self.final_norm(x)
 logits = self.output_head(x)
 ```
-([`transformer.py:257-258`](../grimoire_ai/llm/model/transformer.py#L257-L258))
+([`transformer.py:257-258`](../../grimoire_ai/llm/model/transformer.py#L257-L258))
 
 `forward()` always projects the full `(batch, seq_len, d_model)` hidden
 state through `output_head` (`nn.Linear(d_model, vocab_size)`). During the
 prompt/prefill pass, both `generate()` and `generate_stream()`
-([`sampler.py:210`](../grimoire_ai/llm/inference/sampler.py#L210),
-[`sampler.py:337`](../grimoire_ai/llm/inference/sampler.py#L337)) call
+([`sampler.py:210`](../../grimoire_ai/llm/inference/sampler.py#L210),
+[`sampler.py:337`](../../grimoire_ai/llm/inference/sampler.py#L337)) call
 `model(prompt_tensor, use_cache=True)` and then take only `logits[0, -1, :]`
 — every other position's logits are computed and immediately discarded.
 With `vocab_size=16384` vs `d_model=512` on the small preset
-([`config.py:103-104`](../grimoire_ai/llm/model/config.py#L103-L104)),
+([`config.py:103-104`](../../grimoire_ai/llm/model/config.py#L103-L104)),
 `output_head` is a ~8.4M-param matmul, run over the full prompt length (up
 to `max_context_tokens=512`) instead of 1 token — comparable in FLOPs to a
 couple of transformer blocks, wasted on every single generation call.
@@ -68,12 +68,12 @@ with prompt length.
 ```python
 use_sdpa = past_kv is None and hasattr(F, "scaled_dot_product_attention")
 ```
-([`attention.py:265`](../grimoire_ai/llm/model/attention.py#L265))
+([`attention.py:265`](../../grimoire_ai/llm/model/attention.py#L265))
 
 SDPA is only attempted on the prefill pass. Every subsequent single-token
 decode step (`past_kv is not None`) falls through to the manual
 `matmul → +mask → softmax → nan_to_num → dropout → matmul` path
-([`attention.py:294-305`](../grimoire_ai/llm/model/attention.py#L294-L305)),
+([`attention.py:294-305`](../../grimoire_ai/llm/model/attention.py#L294-L305)),
 even though a `seq_len=1` query with no `attention_mask` — true for every
 call from `sampler.py`, confirmed neither `generate()` nor
 `generate_stream()` ever passes `attention_mask` during generation — has a
@@ -101,11 +101,11 @@ sorted_logits, sorted_indices = torch.sort(next_logits, descending=True)
 cumulative_probs = torch.cumsum(F.softmax(sorted_logits, dim=-1), dim=-1)
 remove_mask = cumulative_probs - F.softmax(sorted_logits, dim=-1) > config.top_p
 ```
-([`sampler.py:386-389`](../grimoire_ai/llm/inference/sampler.py#L386-L389),
+([`sampler.py:386-389`](../../grimoire_ai/llm/inference/sampler.py#L386-L389),
 in `generate()`)
 
 Compare to `generate_stream()`
-([`sampler.py:253-257`](../grimoire_ai/llm/inference/sampler.py#L253-L257)),
+([`sampler.py:253-257`](../../grimoire_ai/llm/inference/sampler.py#L253-L257)),
 which has an explicit comment — *"Compute softmax once and reuse to avoid
 fragile double-call"* — and does exactly that. `generate()` still has the
 double-call bug its sibling function documents fixing; the fix just never
@@ -130,8 +130,8 @@ if config.repetition_penalty != 1.0 and generated:
             next_logits[token_id] *= config.repetition_penalty
 ```
 (identically in both `generate()` and `generate_stream()`,
-[`sampler.py:350-355`](../grimoire_ai/llm/inference/sampler.py#L350-L355) /
-[`sampler.py:216-221`](../grimoire_ai/llm/inference/sampler.py#L216-L221))
+[`sampler.py:350-355`](../../grimoire_ai/llm/inference/sampler.py#L350-L355) /
+[`sampler.py:216-221`](../../grimoire_ai/llm/inference/sampler.py#L216-L221))
 
 A Python loop over `set(generated)` (grows with response length) doing
 scalar tensor indexing (read + write) per iteration, once per decode step —
@@ -153,7 +153,7 @@ for token_id in generate_stream(...):
     # Decode the full sequence so far to handle multi-byte BPE tokens.
     yield self.tokenizer.decode(generated_ids).strip()
 ```
-([`engine.py:510-521`](../grimoire_ai/llm/inference/engine.py#L510-L521),
+([`engine.py:510-521`](../../grimoire_ai/llm/inference/engine.py#L510-L521),
 `chat_stream()`)
 
 `tokenizer.decode()` is O(len(ids)); calling it on every newly-appended
@@ -185,7 +185,7 @@ def mask(self, logits, generated, tokenizer):
         if len(candidate) <= spec.max_value_len and spec.grammar.is_valid_prefix(candidate):
             allowed.add(token_id)
 ```
-([`constrained_decoding.py:366-396`](../grimoire_ai/llm/inference/constrained_decoding.py#L366-L396),
+([`constrained_decoding.py:366-396`](../../grimoire_ai/llm/inference/constrained_decoding.py#L366-L396),
 called every decode step from both `generate()` and `generate_stream()`
 when `stat_block_constraint` is set)
 
@@ -212,10 +212,10 @@ for start in range(0, len(dataset), embed_batch_size):
         window_text = window_texts[local_i]
         results = retriever.query(window_text, top_k=query_k)   # one window at a time
 ```
-([`scripts/retrieval/build_retrieval_neighbors.py:152-169`](../scripts/retrieval/build_retrieval_neighbors.py#L152-L169))
+([`scripts/retrieval/build_retrieval_neighbors.py:152-169`](../../scripts/retrieval/build_retrieval_neighbors.py#L152-L169))
 
 `SemanticRetriever.query()`
-([`semantic.py:304`](../grimoire_ai/llm/inference/semantic.py#L304)) always
+([`semantic.py:304`](../../grimoire_ai/llm/inference/semantic.py#L304)) always
 calls `self._embed_fn([text])` — a batch-size-1 forward pass. The outer
 loop groups windows into chunks of `embed_batch_size` (default 32) purely
 for token-decode and progress reporting; the actually expensive part
@@ -242,7 +242,7 @@ for mt, entry in self._index.all_entries().items():
         union = len(set(mt) | query_set)
         scores[mt] = (overlap / union, entry.frequency)
 ```
-([`corpus.py:244-249`](../grimoire_ai/corpus/corpus.py#L244-L249))
+([`corpus.py:244-249`](../../grimoire_ai/corpus/corpus.py#L244-L249))
 
 `CorpusIndex` is a hash map giving O(1) exact-tuple lookup, and its own
 module docstring explicitly claims O(1) lookups — but `GrimoireCorpus.query()`
@@ -280,7 +280,7 @@ else:
 ```
 (at the time, present identically in both `load_agent` and `load_engine`;
 both now share `_load_or_build_model_index` in
-[`chat_parts/loading.py:181-186`](../grimoire_ai/ui/chat_parts/loading.py#L181-L186))
+[`chat_parts/loading.py:181-186`](../../grimoire_ai/ui/chat_parts/loading.py#L181-L186))
 
 The native "Model (decoder embeddings)" branch has a full `RagIndex`
 freshness check (MD5-hashed sources + checkpoint, with an mtime-based

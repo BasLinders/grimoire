@@ -34,7 +34,7 @@ checkpoint and `agents.json` from 3.0 still loads.
 
 The two pairs of quiz numbers come from different eval settings and are not comparable with each
 other. A residual forum voice remains (`docs/known_bugs.md`). Checkpoints are not in the
-repository: train them as described in `docs/training_PLAN.md`.
+repository: train them as described in `docs/history/training_PLAN.md`.
 
 ### Changed: fine-tuning keeps only the last 3 checkpoints
 

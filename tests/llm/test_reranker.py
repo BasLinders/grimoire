@@ -1,4 +1,4 @@
-"""Tests for cross-encoder reranking (docs/architecture_optimization.md item #7).
+"""Tests for cross-encoder reranking (docs/history/architecture_optimization.md item #7).
 
 A deterministic fake score_fn is used for Reranker's own unit tests, same
 approach as test_semantic.py's _keyword_embed -- ranking assertions must not

@@ -1,11 +1,11 @@
 """Decode-time constraints for structured generation: stat-block value
 grammars and a hard repetition-loop guard.
 
-Item #5 from docs/architecture_optimization.md. Both mechanisms here work
+Item #5 from docs/history/architecture_optimization.md. Both mechanisms here work
 by masking next-token logits to ``-inf`` before sampling — they change
 nothing about the model or training, only which continuations the sampler
 is even allowed to consider. Two failure modes documented in
-docs/training_PLAN.md motivate this:
+docs/history/training_PLAN.md motivate this:
 
 - **Invented CR/XP values**: nothing stops a fine-tuned model from emitting
   a Challenge Rating or XP number that isn't a real SRD value, or an
@@ -294,7 +294,7 @@ class FieldSpec:
 
 
 #: Default field registry covering the failure modes named in
-#: docs/training_PLAN.md: CR and XP specifically, plus AC and HP as the
+#: docs/history/training_PLAN.md: CR and XP specifically, plus AC and HP as the
 #: same well-defined bounded-integer shape. Deliberately not exhaustive —
 #: free-form fields like Speed ("30 ft., fly 60 ft.") aren't given a
 #: grammar here; see the module docstring for the intended scope.

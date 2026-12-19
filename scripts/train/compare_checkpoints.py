@@ -2,7 +2,7 @@
 
 This project has needed this exact comparison ad hoc several times
 already (baseline vs. weighted, weighted vs. weighted_clean, a 7-prompt
-check of a new checkpoint against production -- see docs/expansion_PLAN.md)
+check of a new checkpoint against production -- see docs/history/expansion_PLAN.md)
 without ever becoming a reusable script. Unlike scripts/eval/qualitative_check.py
 (raw text completion for a checkpoint that hasn't been fine-tuned yet),
 this uses InferenceEngine.chat() so both checkpoints see the same
@@ -13,7 +13,7 @@ pretrain one.
 Each prompt gets a fresh ConversationState per checkpoint (no shared
 history), so this is a single-turn Q&A comparison, matching the quiz
 eval's own shape and the qualitative checks documented in
-docs/expansion_PLAN.md -- not a multi-turn conversation test.
+docs/history/expansion_PLAN.md -- not a multi-turn conversation test.
 
 The RNG seed is reset before *every* prompt (not just once at the
 start of the run), so both checkpoints sample each prompt under
@@ -28,7 +28,7 @@ issues recurring). Even seeded, sampling is one draw from a
 distribution, not a certainty -- for anything you're about to act on
 (e.g. a production checkpoint swap), run with a few different --seed
 values and look for a pattern across runs, the same way
-docs/expansion_PLAN.md's CR/XP-recall investigation used 5 seeds before
+docs/history/expansion_PLAN.md's CR/XP-recall investigation used 5 seeds before
 trusting a single-sample finding.
 
 Usage

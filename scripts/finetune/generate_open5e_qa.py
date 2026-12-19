@@ -7,7 +7,7 @@ hallucination risk -- the question templates below can only ever produce a
 *correct* answer, because the answer is read straight off the same field the
 question asks about. Fixes the "correctly" half of "converse coherently and
 correctly"; scrape_stackexchange.py's general sites fix the "coherently"
-half, and don't need to be D&D-specific to do it (see docs/expansion_PLAN.md
+half, and don't need to be D&D-specific to do it (see docs/history/expansion_PLAN.md
 and agents.json's description of Saga as a D&D *and* data-science assistant
 -- conversational fluency and D&D knowledge are separable, and only the
 knowledge half needs D&D-topical source data).
@@ -75,7 +75,7 @@ from scrape_open5e import _fetch_all, _fmt_monster, _fmt_spell  # noqa: E402
 
 # Challenge ratings below 1 are fractional in the API (e.g. 0.125) -- map
 # them back to the conventional "1/8" etc. display form used in sourcebooks
-# and by the rest of this corpus (see docs/expansion_PLAN.md's CR/XP table).
+# and by the rest of this corpus (see docs/history/expansion_PLAN.md's CR/XP table).
 _FRACTIONAL_CR = {0.125: "1/8", 0.25: "1/4", 0.5: "1/2"}
 
 

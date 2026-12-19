@@ -179,7 +179,7 @@ class InferenceEngine:
                 whenever the first attempt has no "Correct"-tier passage
                 (see ``crag.py``'s ``has_confident_result``) — the
                 unimplemented "other half" of CRAG (item #8 in
-                ``docs/architecture_optimization.md``), using a local
+                ``docs/history/architecture_optimization.md``), using a local
                 widened re-query instead of the original paper's
                 web-search fallback. The retry's results are used only if
                 they clear the confidence bar the first attempt didn't;

@@ -89,7 +89,7 @@ change** on Apple Silicon either. Mixed-precision (bf16/fp16 AMP) and
 `torch.compile`, which are CUDA-specific optimizations in this codebase,
 don't apply on MPS — training still runs on the GPU, just without those
 extra speedups, so it's still meaningfully faster than CPU. See
-[speed_optimization.md](speed_optimization.md) item #6 for scoping a
+[speed_optimization.md](history/speed_optimization.md) item #6 for scoping a
 proper MPS throughput path (not yet implemented).
 
 > **Docker note:** the provided `Dockerfile` targets CPU/CUDA — Docker
@@ -213,7 +213,7 @@ This is a **minimal seed**, not the corpus actually used in production — that 
 2. Run `scripts/corpus/dedup_corpus.py` (MinHash + LSH) to catch near-duplicates across everything you've added.
 3. Tag categories with `--weight-pattern GLOB:WEIGHT` during preprocessing (§2 below) so bulk/generic content doesn't dilute domain-specific content at training time.
 
-See [expansion_PLAN.md](expansion_PLAN.md) for the current source list, scale, and the reasoning behind the weighting scheme in use.
+See [expansion_PLAN.md](history/expansion_PLAN.md) for the current source list, scale, and the reasoning behind the weighting scheme in use.
 
 #### The current full recipe (preprocess → weight → train)
 
@@ -242,7 +242,7 @@ python -m grimoire_ai.llm.data.preprocessing \
     --weight-pattern "*:1.75"
 ```
 
-Check `quality_report.jsonl` for anything unexpected before moving on — see "Pre-process corpus for training" above for what `--quality-filter` catches. Weight values and categories are project decisions, not framework defaults — see [expansion_PLAN.md](expansion_PLAN.md) for the reasoning behind this exact list and its history of fixes (e.g. the `wotc-srd`-only re-scrapes some of these globs assume), and check there before assuming it's still current.
+Check `quality_report.jsonl` for anything unexpected before moving on — see "Pre-process corpus for training" above for what `--quality-filter` catches. Weight values and categories are project decisions, not framework defaults — see [expansion_PLAN.md](history/expansion_PLAN.md) for the reasoning behind this exact list and its history of fixes (e.g. the `wotc-srd`-only re-scrapes some of these globs assume), and check there before assuming it's still current.
 
 **2. Build sample weights.** Must be rebuilt any time the corpus, the `--weight-pattern` rules, `val_split`, or `val_stratified` change — a mismatch here silently produces the wrong window count at training time:
 
@@ -261,7 +261,7 @@ python scripts/finetune/build_source_weights.py \
 python -m grimoire_ai.llm.training.train --config your_config.json --val-stratified
 ```
 
-`total_steps` and the fields derived from it are Chinchilla-scaled from model size and batch/accum/seq_len (see `docs/PARAM_OPT.md`), not from the corpus's own token count — a corpus content change alone doesn't require recomputing them, only a change to model size or batch config does.
+`total_steps` and the fields derived from it are Chinchilla-scaled from model size and batch/accum/seq_len (see `docs/history/PARAM_OPT.md`), not from the corpus's own token count — a corpus content change alone doesn't require recomputing them, only a change to model size or batch config does.
 
 **4. Verify.** See "Verify a pretrain checkpoint before fine-tuning" under §3 below.
 
@@ -477,7 +477,7 @@ python scripts/eval/qualitative_check.py \
     --vocab data/tokenizer/bpe.json
 ```
 
-Eyeball the completions for coherence, on-topic terminology, and the absence of repetition loops (`does does does...`) or question-echoing — the same checks this project's prior ad-hoc qualitative reviews (`docs/expansion_PLAN.md`) looked for by hand.
+Eyeball the completions for coherence, on-topic terminology, and the absence of repetition loops (`does does does...`) or question-echoing — the same checks this project's prior ad-hoc qualitative reviews (`docs/history/expansion_PLAN.md`) looked for by hand.
 
 ---
 
@@ -507,7 +507,7 @@ This reports example count, token length statistics, and the proportion of examp
 
 ### Saga fine-tuning dataset
 
-`scripts/finetune/data/` has several ready-to-use JSONL sets, grown well past the original 30-example seed (`saga_v1.jsonl`): `saga_v2.jsonl` and `saga_dnd_math.jsonl` (D&D rules/encounter math, the latter rewritten to use `<TOOL:python>` tags instead of declining arithmetic — see the Math Tool item in [PLAN.md](PLAN.md)), `tool_call_examples.jsonl` (15 math-tool-call examples), and `general_conversations.jsonl` (64 pairs for base instruction fine-tuning, used by LoRA agent fine-tuning). The production checkpoint referenced in `agents.json` is fine-tuned on data built by `scripts/finetune/build_finetune_data_from_qa.py` from the cleaned Q&A corpus, not the seed dataset alone.
+`scripts/finetune/data/` has several ready-to-use JSONL sets, grown well past the original 30-example seed (`saga_v1.jsonl`): `saga_v2.jsonl` and `saga_dnd_math.jsonl` (D&D rules/encounter math, the latter rewritten to use `<TOOL:python>` tags instead of declining arithmetic — see the Math Tool item in [PLAN.md](history/PLAN.md)), `tool_call_examples.jsonl` (15 math-tool-call examples), and `general_conversations.jsonl` (64 pairs for base instruction fine-tuning, used by LoRA agent fine-tuning). The production checkpoint referenced in `agents.json` is fine-tuned on data built by `scripts/finetune/build_finetune_data_from_qa.py` from the cleaned Q&A corpus, not the seed dataset alone.
 
 For a quick end-to-end run on the seed dataset:
 

@@ -14,12 +14,12 @@ which would mostly produce thematically meaningless pairings with no
 grounded reason to connect them.
 
 This is the concrete, code-verified alternative to LLM-based rephrasing/
-augmentation -- docs/architecture_optimization.md item #9's "synthetic
+augmentation -- docs/history/architecture_optimization.md item #9's "synthetic
 augmentation via rephrasing" sub-bullet is explicitly out of scope (see
-docs/expansion_PLAN.md's reasoning against bulk LLM-generated content:
+docs/history/expansion_PLAN.md's reasoning against bulk LLM-generated content:
 impractical volume, hallucination risk, model-collapse risk). Matches the
 existing derived-adventure pilot's practice of only ever including
-mechanically-verified facts (docs/expansion_PLAN.md).
+mechanically-verified facts (docs/history/expansion_PLAN.md).
 
 Open5e's endpoints mix multiple documents under one resource type --
 /spells/ alone blends the official "wotc-srd" (5e Core Rules) with
@@ -48,7 +48,7 @@ Output
 ------
 Plain .txt files under data/corpus/saga_derived/ (NOT saga/ -- same
 directory-separation rationale as the existing derived-adventure pilot,
-per docs/expansion_PLAN.md: "so future ingestion scripts can filter/weight
+per docs/history/expansion_PLAN.md: "so future ingestion scripts can filter/weight
 this content independently"), one file per category, filename-prefixed
 entigraph_* per the corpus's existing source-tagging convention (srd_*,
 open5e_*, gutenberg_*, synth_*).

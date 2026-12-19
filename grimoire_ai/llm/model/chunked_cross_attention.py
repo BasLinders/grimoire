@@ -1,6 +1,6 @@
 """Chunked Cross-Attention (CCA) to retrieved neighbor passages.
 
-Item #3 from docs/architecture_optimization.md — RETRO's core mechanism
+Item #3 from docs/history/architecture_optimization.md — RETRO's core mechanism
 (Borgeaud et al., 2021), letting the model attend directly to retrieved
 corpus passages inside the transformer instead of only via prompt
 concatenation (``PromptBuilder``). Retro-li specifically validates this

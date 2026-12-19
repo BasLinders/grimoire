@@ -92,7 +92,7 @@ class GrimoireTransformer(nn.Module):
         self.final_norm = RMSNorm(config.d_model)
         self.output_head = nn.Linear(config.d_model, config.vocab_size, bias=False)
 
-        # Multi-Token Prediction (docs/architecture_optimization.md item #2):
+        # Multi-Token Prediction (docs/history/architecture_optimization.md item #2):
         # config.n_predict extra heads, each a SwiGLUFeedForward + RMSNorm
         # applied to the SAME shared final hidden state as the primary
         # prediction, then unembedded through the same tied output_head.
@@ -173,7 +173,7 @@ class GrimoireTransformer(nn.Module):
                 to ``False`` — the training path never sets this, so its
                 return type and behaviour are unchanged.
             neighbor_ids: Optional retrieved-neighbor token ids for Chunked
-                Cross-Attention (see ``docs/architecture_optimization.md``
+                Cross-Attention (see ``docs/history/architecture_optimization.md``
                 item #3 and ``chunked_cross_attention.py``), shape
                 ``(batch, n_neighbors, neighbor_len)``. Only consulted by
                 blocks in ``config.retro_layers``; ignored entirely when
@@ -273,7 +273,7 @@ class GrimoireTransformer(nn.Module):
             # where seq_len can be in the hundreds. Left full-sequence when
             # return_mtp_logits is also set — that combination is reserved
             # for self-speculative decoding (see
-            # docs/architecture_optimization.md item #2), which needs every
+            # docs/history/architecture_optimization.md item #2), which needs every
             # position's primary logits alongside the MTP heads' logits.
             logits = self.output_head(x[:, -1:, :])
         else:

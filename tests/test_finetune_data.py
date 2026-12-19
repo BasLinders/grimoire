@@ -183,7 +183,7 @@ def test_validate_script_runs_without_error(tmp_path):
 # The Saga datasets train arithmetic answers via <TOOL:python> tags, resolved
 # at inference time by MathTool.process_response(). Examples that instead
 # decline to compute or state an unverified number directly contradict that
-# mechanism (see docs/PLAN.md).
+# mechanism (see docs/history/PLAN.md).
 
 _DND_MATH = Path(__file__).parent.parent / "scripts" / "finetune" / "data" / "saga_dnd_math.jsonl"
 

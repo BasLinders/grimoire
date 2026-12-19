@@ -115,7 +115,7 @@ def test_lr_schedule_warmup_and_decay() -> None:
 
 
 # ---------------------------------------------------------------------------
-# AMP dtype selection (docs/speed_optimization.md item #2)
+# AMP dtype selection (docs/history/speed_optimization.md item #2)
 #
 # _select_amp_dtype is a pure function of (use_amp, torch.cuda.is_bf16_supported())
 # so its branches are tested directly, without needing real CUDA hardware --
@@ -160,7 +160,7 @@ class TestSelectAmpDtype:
 
 
 # ---------------------------------------------------------------------------
-# compile_mode (docs/speed_optimization.md item #3)
+# compile_mode (docs/history/speed_optimization.md item #3)
 #
 # torch.compile only ever engages when device == "cuda" (see Trainer.__init__),
 # so compile_mode has no observable effect on CPU beyond being stored --

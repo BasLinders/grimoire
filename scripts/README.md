@@ -9,8 +9,8 @@ Not to be confused with the planned `tools/` directory described in
 everything here is Saga/D&D-corpus-specific.
 
 ```
-scrape/       Per-source corpus scrapers (Wikipedia, Wikibooks, arXiv, Gutenberg,
-              D&D Wiki, GitHub D&D repos, Fandom wikis, Open5e, 5etools, Internet
+scrape/       Per-source corpus scrapers (Wikipedia, Wikibooks, Gutenberg,
+              GitHub D&D repos, Fandom wikis, Open5e, 5etools, Internet
               Archive magazines, Stack Exchange) + rename_wotc_sourcebooks.py and
               the shared _stackexchange_common.py helper.
 

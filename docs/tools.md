@@ -15,7 +15,7 @@ utilities run by hand between training runs, never imported by the
 running application.
 
 Motivation: `AgentRegistry`/`AgentRouter`/`MultiAgentEngine` already
-support multiple agents (`docs/PLAN.md`'s Phase 6, done, 18-test suite)
+support multiple agents (`docs/history/PLAN.md`'s Phase 6, done, 18-test suite)
 — Saga is just the first agent actually built out on top of that
 infrastructure. Any data-curation utility that isn't inherently
 Saga-specific will need a home that doesn't imply otherwise, so the
@@ -29,11 +29,11 @@ next agent's maintainer finds it instead of re-writing it.
       assumptions) — built when combining Saga's fine-tune sources
       turned up a real need (three general StackExchange sites
       outweighing the entire D&D-specific dataset; see
-      `docs/training_PLAN.md`), and structured generically since a
+      `docs/history/training_PLAN.md`), and structured generically since a
       second agent hitting the same
       general-content-outweighs-domain-content problem is exactly the
       scenario this directory exists for. Update its own usage
-      examples and `docs/training_PLAN.md`'s reference to the new
+      examples and `docs/history/training_PLAN.md`'s reference to the new
       path when this happens. Hold off on the actual move until a
       second real call site shows up (e.g. a second agent's fine-tune
       mix) — the point of `tools/` is demonstrated reuse, and moving a

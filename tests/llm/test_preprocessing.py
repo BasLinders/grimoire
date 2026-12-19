@@ -2,7 +2,7 @@
 
 First test file for preprocess() itself (previously only its constituent
 pieces -- dedup.py, the BPE encoder -- had direct tests). Covers the new
---quality-filter wiring (docs/architecture_optimization.md item #9).
+--quality-filter wiring (docs/history/architecture_optimization.md item #9).
 """
 
 import json

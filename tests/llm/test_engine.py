@@ -130,7 +130,7 @@ def test_chat_stream_yields_match_final_response() -> None:
     non-streaming sibling chat()'s output (same seed, same
     ConversationState-based prompt building) and the response ultimately
     recorded in ConversationState -- this is the property the incremental
-    decoder (docs/inference_optimization.md item #5) has to preserve
+    decoder (docs/history/inference_optimization.md item #5) has to preserve
     relative to the old full-redecode-every-token implementation."""
     from grimoire_ai.state.conversation import ConversationState
 
@@ -270,7 +270,7 @@ def test_top_k_corpus_forwarded_to_query() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Reranker wiring (docs/architecture_optimization.md item #7)
+# Reranker wiring (docs/history/architecture_optimization.md item #7)
 # ---------------------------------------------------------------------------
 
 def _reverse_score_fn(query: str, passages: list[str]) -> list[float]:
@@ -388,7 +388,7 @@ def test_retrieval_threshold_uses_reranked_score() -> None:
 
 
 # ---------------------------------------------------------------------------
-# CRAG per-passage filter wiring (docs/architecture_optimization.md item #8)
+# CRAG per-passage filter wiring (docs/history/architecture_optimization.md item #8)
 # ---------------------------------------------------------------------------
 
 def test_crag_filter_applied_before_top1_gate() -> None:
@@ -528,7 +528,7 @@ def test_crag_reads_reranked_score_when_reranker_present() -> None:
 
 # ---------------------------------------------------------------------------
 # corrective_retry -- the corrective "other half" of CRAG (item #8 in
-# docs/architecture_optimization.md): one widened local re-query when the
+# docs/history/architecture_optimization.md): one widened local re-query when the
 # first attempt has no Correct-tier passage.
 # ---------------------------------------------------------------------------
 

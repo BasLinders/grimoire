@@ -6,7 +6,7 @@ read it and are oriented, or once its "in progress" item is resolved
 and recorded properly in `training_PLAN.md`.
 
 For the full narrative history behind everything below, read
-`docs/training_PLAN.md`'s **Steps 7-10** (repetition-guard fix, corpus
+`docs/history/training_PLAN.md`'s **Steps 7-10** (repetition-guard fix, corpus
 rebalancing attempt, fine-tune dehedging, pattern-list widening) and
 `docs/known_bugs.md`'s **"Residual Stack-Exchange-answer register
 drift"** entry, which cross-references all of them.
@@ -39,7 +39,7 @@ compound.
 ### Once the pretrain run finishes
 
 1. **Per-tier eval + qualitative check**, same as `v3` originally got
-   (`docs/training_PLAN.md`'s Step 8 has the exact commands) — confirm
+   (`docs/history/training_PLAN.md`'s Step 8 has the exact commands) — confirm
    the pretrain-level fix reproduces (expect ~0/6 forum-voice samples on
    the qualitative pass, matching last time).
 2. **Fine-tune off this new checkpoint using the wider dehedge pattern

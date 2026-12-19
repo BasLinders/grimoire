@@ -8,7 +8,7 @@ cross-encoder is much slower per pair (it scores one (query, passage) pair
 at a time, no precomputed index), so it's only practical as a *second*
 stage: rescore a modest first-stage candidate pool, not the whole corpus.
 
-Item #7 from docs/architecture_optimization.md.
+Item #7 from docs/history/architecture_optimization.md.
 
 Usage
 -----

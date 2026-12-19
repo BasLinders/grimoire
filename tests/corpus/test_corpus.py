@@ -154,7 +154,7 @@ class TestGrimoireCorpus:
         assert count > 0
 
     def test_query_matches_brute_force_scan_over_random_corpus(self):
-        """The inverted-index-backed query() (docs/inference_optimization.md
+        """The inverted-index-backed query() (docs/history/inference_optimization.md
         item #8) must return exactly the same (multi_token, score) pairs a
         full linear scan over every indexed multi-token would -- narrowing
         the candidate set is a pure speedup, never a change in results."""

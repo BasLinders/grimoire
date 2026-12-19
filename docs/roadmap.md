@@ -4,13 +4,13 @@ The plan of record for Grimoire's model, retrieval, data and release work. **Eve
 document:** set the status of the items it touches and add a row to the
 [progress log](#progress-log).
 
-It replaces the phase tables in [PLAN.md](PLAN.md) and the status tables of the topic plans
-([architecture_optimization.md](architecture_optimization.md),
-[inference_optimization.md](inference_optimization.md),
-[speed_optimization.md](speed_optimization.md), [KNN_LM.md](KNN_LM.md),
+It replaces the phase tables in [PLAN.md](history/PLAN.md) and the status tables of the topic plans
+([architecture_optimization.md](history/architecture_optimization.md),
+[inference_optimization.md](history/inference_optimization.md),
+[speed_optimization.md](history/speed_optimization.md), [KNN_LM.md](KNN_LM.md),
 [corpus_index_scaling.md](corpus_index_scaling.md), [tools.md](tools.md)) and the open items of
-[expansion_PLAN.md](expansion_PLAN.md), [training_PLAN.md](training_PLAN.md),
-[known_bugs.md](known_bugs.md) and [SESSION_HANDOFF.md](SESSION_HANDOFF.md). Those documents stay
+[expansion_PLAN.md](history/expansion_PLAN.md), [training_PLAN.md](history/training_PLAN.md),
+[known_bugs.md](known_bugs.md) and [SESSION_HANDOFF.md](history/SESSION_HANDOFF.md). Those documents stay
 as design notes and history; their open items now live in Parts A–E below. What shipped before
 this roadmap is summarized in [§10](#shipped-before-this-roadmap).
 
@@ -60,7 +60,7 @@ These apply to every item.
    is never used to fit, tune or select anything. Dev sets used for fitting are checked for
    overlap with the fine-tune mix (as `fit_knn_gate.py --exclude` does).
 4. **Negative results are recorded** in the progress log with the same care as wins (as Steps 8
-   and 10 of [training_PLAN.md](training_PLAN.md) were).
+   and 10 of [training_PLAN.md](history/training_PLAN.md) were).
 5. **Design note first** for items marked ✎: goal, design, scope cuts against the source paper,
    how it will be measured, go/no-go criterion. Cite the papers.
 6. **The model's own embeddings first.** Retrieval work optimizes `--encoder model`.
@@ -70,13 +70,14 @@ These apply to every item.
    compatibility is a major version.
 8. **Data provenance.** Public-domain or openly licensed sources only, official content
    separated from third-party content, no bulk LLM-generated text (see
-   [expansion_PLAN.md](expansion_PLAN.md)).
+   [expansion_PLAN.md](history/expansion_PLAN.md)).
 9. **Heavy runs are the maintainer's.** Training, scrapes and full evals run on the maintainer's
    GPU. A PR that needs one includes the exact command; the result is posted in its log row.
 10. **Small PRs**: one item, or one slice of one, per PR.
 
-**Workflow.** One branch per PR, named for the work (e.g. `eval/baseline-file`). The maintainer
-commits and pushes; the PR title and body come with the change.
+**Workflow.** One branch per PR, `<type>/<short-description>` (e.g. `feat/eval-baseline`),
+created with the change; the PR title and body come with it. The maintainer commits, pushes and
+merges.
 
 - **Conventional titles** (from E2): `<type>(<scope>): <summary>`, e.g.
   `feat(eval): pinned baseline file (A1)`. Types: `feat`, `fix`, `perf`, `revert`, `docs`,
@@ -152,13 +153,13 @@ Comes first; it applies to everything after.
 ### A7. RETRO validation loss excludes neighbours ☐
 
 `evaluate()` drops the neighbour context for RETRO models, so their `val_loss` understates what
-they do (known limitation of [architecture_optimization.md](architecture_optimization.md) #3).
+they do (known limitation of [architecture_optimization.md](history/architecture_optimization.md) #3).
 
 ## 5. Part B — Model and training
 
 ### B1. Training-recipe bundle ☐ ✎
 
-From [architecture_optimization.md](architecture_optimization.md) #6. Each knob is its own PR,
+From [architecture_optimization.md](history/architecture_optimization.md) #6. Each knob is its own PR,
 off by default, measured on `small-25M` against a same-steps control run.
 
 - **B1a.** Post-hoc EMA over saved checkpoints (no training change). ☐
@@ -170,7 +171,7 @@ off by default, measured on `small-25M` against a same-steps control run.
 
 ### B2. Training throughput ☐
 
-From [speed_optimization.md](speed_optimization.md).
+From [speed_optimization.md](history/speed_optimization.md).
 
 - **B2a.** A/B of `--compile-mode max-autotune` on real hardware (shipped in #185, unmeasured). ☐
 - **B2b.** `batch_size` vs `accumulate_steps` rebalance (test protocol ready, #4). ☐
@@ -207,7 +208,7 @@ Design: [KNN_LM.md](KNN_LM.md).
 
 ### C2. Semantic and LoRA retrieval in the live chat UI ☑
 
-Listed as open in [expansion_PLAN.md](expansion_PLAN.md), but already wired:
+Listed as open in [expansion_PLAN.md](history/expansion_PLAN.md), but already wired:
 `grimoire_ai/ui/chat_parts/loading.py` builds a `SemanticRetriever` on the model's own embeddings
 (LoRA included, cached index with a freshness check) or on an external encoder.
 
@@ -230,7 +231,7 @@ Needs reflection-token fine-tune data.
 
 ### D1. Reweighted pretrain × dehedged fine-tune ◐
 
-From [SESSION_HANDOFF.md](SESSION_HANDOFF.md). Never tried together: Step 8's reweighted pretrain
+From [SESSION_HANDOFF.md](history/SESSION_HANDOFF.md). Never tried together: Step 8's reweighted pretrain
 (`general_expansion_v3`, forum voice 0/6 before fine-tuning) with Step 10's
 `general_se_qa_dehedged_v2.jsonl`.
 
@@ -256,7 +257,7 @@ Check whether production shows it (A5); if so, a markup cleaner like
 
 ### D5. More curated Q&A pairs ☐
 
-From [expansion_PLAN.md](expansion_PLAN.md)'s open decisions.
+From [expansion_PLAN.md](history/expansion_PLAN.md)'s open decisions.
 
 ### D6. Data manifest ☐
 
@@ -301,11 +302,14 @@ checkpoint auto-pruning, dehedge script, scripts reorganization into pipeline st
 kNN-LM module, sampler hook and gate fitting, the module splits (only where an import path
 changed), the version fix. Then `build 3.1.0`, tag `v3.1.0`.
 
-### E3. Archive the old plans ☐
+### E3. Archive the old plans ☑
 
-Move the superseded plan documents to `docs/history/`, delete
-[SESSION_HANDOFF.md](SESSION_HANDOFF.md) once D1 is recorded, fold
-[known_bugs.md](known_bugs.md) into this roadmap or keep it as the short bug list it is.
+Superseded plans and logs are in `docs/history/` (PLAN, the three optimization plans, PARAM_OPT,
+expansion and training logs, the August session handoff), with the eval and comparison outputs
+that sat in the repository root in `docs/history/eval-outputs/`. Live documents stay in `docs/`:
+this roadmap, setup guides, useful commands, [known_bugs.md](known_bugs.md) (kept as the short
+bug list) and the open design notes ([KNN_LM.md](KNN_LM.md),
+[corpus_index_scaling.md](corpus_index_scaling.md), [tools.md](tools.md)).
 
 ### E4. `tools/` for cross-agent utilities ☐
 
@@ -326,7 +330,7 @@ regressions. Close the files, or add a Windows CI job once they pass.
 | 4 | A3, A4, A5 | Better instruments before the next round of model changes |
 | 5 | C1d, C1e, D3, A7 | Grounding and data fixes, measured |
 | 6 | B1a–B1c, B2a, B2b | Cheap training knobs, one at a time |
-| 7 | C3, D4, D5, D6, E3–E5 | Scaling, data and hygiene |
+| 7 | C3, D4, D5, D6, E4, E5 | Scaling, data and hygiene |
 | 8 | B1d–B1f, B4, C4 | Larger bets, each behind a design note |
 
 Parked items (⏸) restart when their blocker clears.
@@ -337,13 +341,13 @@ Details in the linked documents.
 
 | Area | Shipped | Where |
 |---|---|---|
-| Foundation | BPE tokenizer, lexical retrieval, scraper, transformer and training pipeline, KV cache, instruction fine-tuning, conversation state, agent registry, SDPA / compile, semantic retrieval, retrieval router | [PLAN.md](PLAN.md) Phase 1 |
-| Expansion | int8 quantization, gradient checkpointing, eval harness, math tool, LoRA, agent routing, persistent RAG index, GGUF export | [PLAN.md](PLAN.md) Phase 2 |
-| Architecture | MLA, MTP, RETRO chunked cross-attention, grammar-constrained decoding, cross-encoder reranking, CRAG with corrective retry, curation, EntiGraph | [architecture_optimization.md](architecture_optimization.md) |
-| Inference speed | Items 1–9 (#189–#197) | [inference_optimization.md](inference_optimization.md) |
-| Training speed | Items 1, 2, 3 (opt-in), 5 | [speed_optimization.md](speed_optimization.md) |
-| Data | Gutenberg and Stack Exchange expansion, dedup, sample weighting, markup cleanup, stratified validation, `wotc-srd` re-scrapes, general-content expansion, dehedging | [expansion_PLAN.md](expansion_PLAN.md), [training_PLAN.md](training_PLAN.md) |
-| UI | Parameter auto-detection phases 1–6 | [PARAM_OPT.md](PARAM_OPT.md) |
+| Foundation | BPE tokenizer, lexical retrieval, scraper, transformer and training pipeline, KV cache, instruction fine-tuning, conversation state, agent registry, SDPA / compile, semantic retrieval, retrieval router | [PLAN.md](history/PLAN.md) Phase 1 |
+| Expansion | int8 quantization, gradient checkpointing, eval harness, math tool, LoRA, agent routing, persistent RAG index, GGUF export | [PLAN.md](history/PLAN.md) Phase 2 |
+| Architecture | MLA, MTP, RETRO chunked cross-attention, grammar-constrained decoding, cross-encoder reranking, CRAG with corrective retry, curation, EntiGraph | [architecture_optimization.md](history/architecture_optimization.md) |
+| Inference speed | Items 1–9 (#189–#197) | [inference_optimization.md](history/inference_optimization.md) |
+| Training speed | Items 1, 2, 3 (opt-in), 5 | [speed_optimization.md](history/speed_optimization.md) |
+| Data | Gutenberg and Stack Exchange expansion, dedup, sample weighting, markup cleanup, stratified validation, `wotc-srd` re-scrapes, general-content expansion, dehedging | [expansion_PLAN.md](history/expansion_PLAN.md), [training_PLAN.md](history/training_PLAN.md) |
+| UI | Parameter auto-detection phases 1–6 | [PARAM_OPT.md](history/PARAM_OPT.md) |
 
 **Not planned:** bulk LLM rephrasing of the corpus (ground rule 8); depth-chained MTP; a
 web-search fallback for CRAG (local only); moving to `medium-85M` before the corpus supports its
@@ -371,6 +375,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-19 | `chore/repo-cleanup` | E3, workflow | Repository cleanup. Eight superseded plan and log documents moved to `docs/history/`, the eight eval and comparison outputs from the root to `docs/history/eval-outputs/`; 130 references in 54 files (docs, docstrings, tests) rewritten, every relative Markdown link checked. `CLAUDE.md` removed. Dead code: `scripts/scrape/scrape_dandwiki.py` (nothing in the corpus came from it, homebrew content against ground rule 8, needed two undeclared packages) and `scripts/scrape/scrape_arxiv.py` (output never entered the corpus) removed, README and `scripts/README.md` updated. A scan of `grimoire_ai/` found no unreferenced modules or public names beyond UI callbacks wired in their own files and entry points; the other scrapers without references produced corpus files still in use and stay. Workflow: branches are created with the change. Local only (untracked): checkpoints pruned to production's fine-tune and the final steps of the `general_expansion_v1` and `_v3` pretrains (18 intermediate steps and 9 embedding adapters trained on deleted bases removed, 6.3 GB to 874 MB). |
 | 2026-12-19 | `release/3.1.0` | E6, Release | Version 3.1.0: twelve fragments written from #204–#224 and the direct commits since v3.0, built into `CHANGELOG.md` with a summary; `__version__` 3.1.0. New production checkpoint `general-expansion-v1-dehedged` (via `general-expansion-v1`), templated loop-guard fix and Saga's loop-guard config, kNN-LM decoding (experimental), dehedge, sourcebook-rename and EntiGraph-timeout scripts, scripts moved by pipeline stage, fine-tune checkpoint pruning by default, three fixes (version number, vocabulary resize on GPU, Windows console encoding). Found while writing them: #222 had moved five public names out of `embed_tune` without re-exporting them, which would have made this a major release; re-exported, with a test. A minor release: every 3.0 checkpoint and `agents.json` still loads. After merging: tag `v3.1.0`, GitHub release from the section. Next: A1. |
 | 2026-12-19 | `ci/changelog` | E2 | Changelog fragments and PR checks. `changes/README.md` (kinds `breaking`, `removed`, `model`, `changed`, `deprecated`, `added`, `fixed`; `model` for a new production checkpoint with its measured deltas), `tools/changelog.py` (`check`, `check --base --title`, `build <version>`; `build` sets `__version__` and refuses a version not above the current one), `CHANGELOG.md` with an Unreleased heading and pointers to the 1.0–3.0 releases, `.github/workflows/pull-request.yml` (conventional title, fragment unless the type needs none). `tests/test_changelog.py` (27 tests). New item E6: release 3.1.0 with backfilled fragments. Next: E6. |
 | 2026-12-19 | `build/version-source` | E1 | One version source: `grimoire_ai.__version__` = `3.0.0` (was `0.1.0` in two places, against the v3.0 release); `pyproject.toml` reads it via `[tool.setuptools.dynamic]`. Build metadata checked: `Version: 3.0.0`. `tests/test_version.py` (3 tests): `X.Y.Z` form, no static version in `pyproject.toml`, `__version__` assigned in one file only. Tags `vMAJOR.MINOR.PATCH` from the next release (v3.1.0); existing tags left as they are. Next: E2. |

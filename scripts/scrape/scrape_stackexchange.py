@@ -16,7 +16,7 @@ paths produce byte-identical output.
 Why this exists
 ----------------
 The rpg.stackexchange.com corpus already prioritizes D&D-specific content for
-*pretraining* (see docs/expansion_PLAN.md's source weighting). But teaching
+*pretraining* (see docs/history/expansion_PLAN.md's source weighting). But teaching
 the *generator* to converse coherently -- stay on topic, answer directly
 instead of echoing the question, avoid repetition loops -- doesn't require
 D&D-topical data. It requires real human question/answer pairs in a variety

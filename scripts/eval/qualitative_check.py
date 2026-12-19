@@ -4,7 +4,7 @@ Neither of this project's two chat interfaces fit this job:
 - grimoire-chat (grimoire_ai/cli/chat.py) has no --repetition-penalty flag
   at all (its GenerationConfig only sets max_new_tokens/temperature/top_k/
   top_p), so it can't reproduce the repetition_penalty=1.3 condition this
-  project's prior qualitative checks (docs/expansion_PLAN.md) used.
+  project's prior qualitative checks (docs/history/expansion_PLAN.md) used.
 - Both chat.py and the Chat tab wrap queries in a conversational prompt
   template meant for a *fine-tuned* model; a raw pretrain checkpoint like
   checkpoints/pretrain/weighted_clean_v2 was never trained to follow that
@@ -15,7 +15,7 @@ templating, no conversation state, just a prompt string in and a
 continuation out, exactly what a completion-only quality check needs.
 
 The prompt list below is written in the same spirit as the topics named
-in docs/expansion_PLAN.md's qualitative checks (a spell, a dungeon/lair
+in docs/history/expansion_PLAN.md's qualitative checks (a spell, a dungeon/lair
 scene, a narrative hook, a rules-mechanics question, a condition, a
 cantrip) -- the original literal prompt text was never committed
 anywhere, so these are equivalent-shaped stand-ins, not a byte-for-byte

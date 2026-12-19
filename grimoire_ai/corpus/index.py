@@ -18,7 +18,7 @@ lookups, though — it scores every candidate against a bag of query words,
 which the hash map alone doesn't help with. ``candidates_for_words`` adds a
 second, inverted index (stemmed word -> multi-tokens containing it) so a
 query only scores multi-tokens sharing at least one word with it, instead
-of every multi-token ever indexed (docs/inference_optimization.md item #8).
+of every multi-token ever indexed (docs/history/inference_optimization.md item #8).
 """
 
 from collections import defaultdict

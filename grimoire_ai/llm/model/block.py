@@ -119,7 +119,7 @@ class TransformerBlock(nn.Module):
             ``_build_attention``).
         use_cca: Whether this specific block (identified by ``layer_idx``)
             is one of ``config.retro_layers`` — see
-            ``docs/architecture_optimization.md`` item #3.
+            ``docs/history/architecture_optimization.md`` item #3.
         cca_norm: RMSNorm applied before the CCA sublayer. Only built when
             ``use_cca`` is ``True``.
         cca: ``ChunkedCrossAttention`` module. Only built when ``use_cca``

@@ -207,7 +207,7 @@ def main() -> None:
              "kernels per shape in exchange for faster steady-state steps; "
              "worth it for pretraining's thousands of steps at one fixed "
              "shape, but A/B it on your GPU first -- see "
-             "docs/speed_optimization.md item #3.",
+             "docs/history/speed_optimization.md item #3.",
     )
     parser.add_argument(
         "--val-stratified", action="store_true", default=False,

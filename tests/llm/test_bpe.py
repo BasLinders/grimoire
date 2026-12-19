@@ -184,7 +184,7 @@ def test_incremental_decode_preview_matches_decode_at_every_prefix_length(
     """committed + preview_pending() must equal tokenizer.decode() of the ids
     seen so far, at *every* prefix length -- not just the final one. This is
     the exact contract StatBlockConstraint's incremental text cache
-    (docs/inference_optimization.md item #6) depends on: it needs the same
+    (docs/history/inference_optimization.md item #6) depends on: it needs the same
     "self-correcting" text a fresh decode() call would show at each step
     (a still-incomplete multi-byte character previews as a placeholder,
     then resolves once completed), not push()'s stricter
