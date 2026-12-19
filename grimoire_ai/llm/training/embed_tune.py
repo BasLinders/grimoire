@@ -89,6 +89,16 @@ import torch.nn.functional as F
 from grimoire_ai.llm.device import select_device, torch_has_triton
 from grimoire_ai.llm.model.transformer import GrimoireTransformer
 
+# Datasets, collators and the batch sampler moved to embed_tune_data (#222);
+# re-exported so imports from this module keep working.
+from grimoire_ai.llm.training.embed_tune_data import (  # noqa: F401
+    DocumentGroupedBatchSampler,
+    PassageDataset,
+    QAPairDataset,
+    collate_passages,
+    collate_qa_pairs,
+)
+
 
 def contrastive_loss(
     emb_a: torch.Tensor,

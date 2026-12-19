@@ -293,7 +293,7 @@ a decode bug; likely not code-fixable.
   `chore`, `style` need none).
 - Releases as `chore(release): X.Y.Z`; procedure in `changes/README.md`.
 
-### E6. Release 3.1.0 ☐
+### E6. Release 3.1.0 ☑
 
 Fragments for what has landed since v3.0, written from the PRs (#204–#224): templated loop-guard
 fix and production loop-guard config, dehedged production checkpoint (`model`), fine-tune
@@ -371,6 +371,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-19 | `release/3.1.0` | E6, Release | Version 3.1.0: twelve fragments written from #204–#224 and the direct commits since v3.0, built into `CHANGELOG.md` with a summary; `__version__` 3.1.0. New production checkpoint `general-expansion-v1-dehedged` (via `general-expansion-v1`), templated loop-guard fix and Saga's loop-guard config, kNN-LM decoding (experimental), dehedge, sourcebook-rename and EntiGraph-timeout scripts, scripts moved by pipeline stage, fine-tune checkpoint pruning by default, three fixes (version number, vocabulary resize on GPU, Windows console encoding). Found while writing them: #222 had moved five public names out of `embed_tune` without re-exporting them, which would have made this a major release; re-exported, with a test. A minor release: every 3.0 checkpoint and `agents.json` still loads. After merging: tag `v3.1.0`, GitHub release from the section. Next: A1. |
 | 2026-12-19 | `ci/changelog` | E2 | Changelog fragments and PR checks. `changes/README.md` (kinds `breaking`, `removed`, `model`, `changed`, `deprecated`, `added`, `fixed`; `model` for a new production checkpoint with its measured deltas), `tools/changelog.py` (`check`, `check --base --title`, `build <version>`; `build` sets `__version__` and refuses a version not above the current one), `CHANGELOG.md` with an Unreleased heading and pointers to the 1.0–3.0 releases, `.github/workflows/pull-request.yml` (conventional title, fragment unless the type needs none). `tests/test_changelog.py` (27 tests). New item E6: release 3.1.0 with backfilled fragments. Next: E6. |
 | 2026-12-19 | `build/version-source` | E1 | One version source: `grimoire_ai.__version__` = `3.0.0` (was `0.1.0` in two places, against the v3.0 release); `pyproject.toml` reads it via `[tool.setuptools.dynamic]`. Build metadata checked: `Version: 3.0.0`. `tests/test_version.py` (3 tests): `X.Y.Z` form, no static version in `pyproject.toml`, `__version__` assigned in one file only. Tags `vMAJOR.MINOR.PATCH` from the next release (v3.1.0); existing tags left as they are. Next: E2. |
 | 2026-12-19 | `docs/roadmap` | All | Roadmap created from PLAN.md, the topic plans, expansion_PLAN.md, training_PLAN.md, known_bugs.md and SESSION_HANDOFF.md. Parts A (measurement), B (model), C (retrieval), D (data), E (releases); ground rules, evaluation contract, order. Statuses as found: C1a–C1b done, C1c code done (#217) with the go/no-go run open, C2 done (already wired in the chat loader), D1 pretrain rebuilt with fine-tune and comparison open. Next: E1, E2. |

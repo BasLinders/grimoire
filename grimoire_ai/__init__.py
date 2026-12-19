@@ -34,4 +34,4 @@ from grimoire_ai.corpus import GrimoireCorpus
 
 __all__ = ["GrimoireCorpus"]
 # The only place the version is set; pyproject.toml reads it from here.
-__version__ = "3.0.0"
+__version__ = "3.1.0"
