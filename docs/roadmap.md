@@ -272,10 +272,12 @@ a decode bug; likely not code-fixable.
 
 ## 8. Part E — Releases and repository
 
-### E1. One version source and clean tags ☐
+### E1. One version source and clean tags ☑
 
-- One version in `pyproject.toml`, read at runtime (`grimoire_ai.__version__`); set to `3.0.0`
-  to match the last release.
+- One version: the literal `__version__` in `grimoire_ai/__init__.py`, set to `3.0.0` to match
+  the last release. `pyproject.toml` declares the version dynamic and reads it from there
+  (setuptools reads the literal without importing the package). `tests/test_version.py` keeps
+  it that way.
 - Tags `vMAJOR.MINOR.PATCH` from now on (`V1.0` stays as history).
 - **Major:** checkpoint, tokenizer or `agents.json` incompatibility, a removed CLI flag or public
   name. **Minor:** new opt-in features, a new production checkpoint. **Patch:** fixes.
@@ -361,4 +363,5 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-19 | `build/version-source` | E1 | One version source: `grimoire_ai.__version__` = `3.0.0` (was `0.1.0` in two places, against the v3.0 release); `pyproject.toml` reads it via `[tool.setuptools.dynamic]`. Build metadata checked: `Version: 3.0.0`. `tests/test_version.py` (3 tests): `X.Y.Z` form, no static version in `pyproject.toml`, `__version__` assigned in one file only. Tags `vMAJOR.MINOR.PATCH` from the next release (v3.1.0); existing tags left as they are. Next: E2. |
 | 2026-12-19 | `docs/roadmap` | All | Roadmap created from PLAN.md, the topic plans, expansion_PLAN.md, training_PLAN.md, known_bugs.md and SESSION_HANDOFF.md. Parts A (measurement), B (model), C (retrieval), D (data), E (releases); ground rules, evaluation contract, order. Statuses as found: C1a–C1b done, C1c code done (#217) with the go/no-go run open, C2 done (already wired in the chat loader), D1 pretrain rebuilt with fine-tune and comparison open. Next: E1, E2. |

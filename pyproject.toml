@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "grimoire-ai"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Hybrid semantic-retrieval + scratch-built transformer SLM engine, designed to run on consumer hardware."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -59,3 +59,7 @@ include = ["grimoire_ai*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.setuptools.dynamic]
+# Single version source: the literal in grimoire_ai/__init__.py (read without importing).
+version = { attr = "grimoire_ai.__version__" }
