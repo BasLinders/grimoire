@@ -105,7 +105,10 @@ paired interval against production.
 
 Comes first; it applies to everything after.
 
-### A1. Pinned eval suite and baseline file ☐
+### A1. Pinned eval suite and baseline file ◐ ✎
+
+Design: [eval_baseline.md](eval_baseline.md) (accepted). PRs A1a (runner, file, paired
+statistics), A1b (held-out documents, checkpoint provenance), A1c (production's baseline).
 
 - `evals/baselines/<checkpoint-name>.json` committed, in the format of §3. Production gets the
   first one.
@@ -114,11 +117,15 @@ Comes first; it applies to everything after.
 - The root `.txt` result files move to `evals/history/` or are deleted once their numbers are in
   a baseline file or the log.
 
-### A2. Noise band ☐
+### A2. Noise band and procedure check ☐
 
-- Measure seed-to-seed spread per metric on production (at least 10 seeds), stored in its
-  baseline file.
-- A delta is reported as "inside" or "outside" the band; ground rule 1 uses it.
+Per [eval_baseline.md](eval_baseline.md) §7:
+
+- Seed-to-seed spread of each aggregate on production (10 seeds), stored in its baseline file.
+- Synthetic check: paired intervals cover at about 95% and McNemar rejects at about 5% when there
+  is no difference.
+- Production against itself with seeds 10–19: `no difference` on every sampled metric; greedy
+  runs identical.
 - Known so far: Step 10's quiz comparison moved 0.4 points of pass rate between two checkpoints
   across 5 seeds, read as a tie.
 
@@ -375,6 +382,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-19 | `docs/eval-baseline-design` | A1 (note), A2 | Design note for the pinned eval suite and baseline file, [eval_baseline.md](eval_baseline.md). Findings in the current harness: perplexity is computed on the tail of `corpus.bin`, which `--val-stratified` checkpoints trained on, and `corpus.bin` was rebuilt after production's pretrain while checkpoints record no training corpus, so no held-out split exists for production; the quiz ran without a corpus (the bare model, not the agent); sampled runs' seed streams overlap (`seed + i`); under production's lexical retrieval the hit rate cannot change between checkpoints; with 49 questions a paired pass-rate test resolves about 18 points. Proposed: measure the agent as built from `agents.json`; greedy plus 10-seed sampled quiz; held-out documents excluded from future corpora, with checkpoint provenance; committed baseline files keyed by item; paired bootstrap and exact McNemar; Holm-corrected wins, unadjusted regressions; A2 recast as the procedure check. Decisions in §9 accepted as proposed. |
 | 2026-12-19 | `chore/repo-cleanup` | E3, workflow | Repository cleanup. Eight superseded plan and log documents moved to `docs/history/`, the eight eval and comparison outputs from the root to `docs/history/eval-outputs/`; 130 references in 54 files (docs, docstrings, tests) rewritten, every relative Markdown link checked. `CLAUDE.md` removed. Dead code: `scripts/scrape/scrape_dandwiki.py` (nothing in the corpus came from it, homebrew content against ground rule 8, needed two undeclared packages) and `scripts/scrape/scrape_arxiv.py` (output never entered the corpus) removed, README and `scripts/README.md` updated. A scan of `grimoire_ai/` found no unreferenced modules or public names beyond UI callbacks wired in their own files and entry points; the other scrapers without references produced corpus files still in use and stay. Workflow: branches are created with the change. Local only (untracked): checkpoints pruned to production's fine-tune and the final steps of the `general_expansion_v1` and `_v3` pretrains (18 intermediate steps and 9 embedding adapters trained on deleted bases removed, 6.3 GB to 874 MB). |
 | 2026-12-19 | `release/3.1.0` | E6, Release | Version 3.1.0: twelve fragments written from #204–#224 and the direct commits since v3.0, built into `CHANGELOG.md` with a summary; `__version__` 3.1.0. New production checkpoint `general-expansion-v1-dehedged` (via `general-expansion-v1`), templated loop-guard fix and Saga's loop-guard config, kNN-LM decoding (experimental), dehedge, sourcebook-rename and EntiGraph-timeout scripts, scripts moved by pipeline stage, fine-tune checkpoint pruning by default, three fixes (version number, vocabulary resize on GPU, Windows console encoding). Found while writing them: #222 had moved five public names out of `embed_tune` without re-exporting them, which would have made this a major release; re-exported, with a test. A minor release: every 3.0 checkpoint and `agents.json` still loads. After merging: tag `v3.1.0`, GitHub release from the section. Next: A1. |
 | 2026-12-19 | `ci/changelog` | E2 | Changelog fragments and PR checks. `changes/README.md` (kinds `breaking`, `removed`, `model`, `changed`, `deprecated`, `added`, `fixed`; `model` for a new production checkpoint with its measured deltas), `tools/changelog.py` (`check`, `check --base --title`, `build <version>`; `build` sets `__version__` and refuses a version not above the current one), `CHANGELOG.md` with an Unreleased heading and pointers to the 1.0–3.0 releases, `.github/workflows/pull-request.yml` (conventional title, fragment unless the type needs none). `tests/test_changelog.py` (27 tests). New item E6: release 3.1.0 with backfilled fragments. Next: E6. |
