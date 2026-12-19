@@ -18,7 +18,7 @@ function the Gradio UI's Pre-train tab uses, so both stay in agreement.
 
 Why this exists
 ----------------
-Nothing about *this* mechanism is new: ``trainer.py`` already builds a
+Nothing about *this* mechanism is new: ``Trainer`` already builds a
 ``WeightedRandomSampler`` whenever a ``sample_weights_path`` is configured,
 and ``scripts/finetune/score_difficulty.py`` already produces that array for
 difficulty-based weighting. This script produces the same kind of array from

@@ -121,7 +121,9 @@ def resize_checkpoint_vocab(ckpt: dict, new_vocab_size: int) -> dict:
             "Use a vocab_size >= the checkpoint's existing size."
         )
 
-    extra = torch.empty(new_vocab_size - old_vocab_size, d_model, dtype=old_weight.dtype)
+    extra = torch.empty(
+        new_vocab_size - old_vocab_size, d_model, dtype=old_weight.dtype, device=old_weight.device
+    )
     nn.init.normal_(extra, mean=0.0, std=0.02)
     new_weight = torch.cat([old_weight, extra], dim=0)
     for key in vocab_keys:
@@ -165,7 +167,9 @@ def resize_optimizer_vocab_state(
         buf = state.get(key)
         if buf is None or buf.shape[0] >= new_vocab_size:
             continue
-        pad = torch.zeros(new_vocab_size - buf.shape[0], *buf.shape[1:], dtype=buf.dtype)
+        pad = torch.zeros(
+            new_vocab_size - buf.shape[0], *buf.shape[1:], dtype=buf.dtype, device=buf.device
+        )
         state[key] = torch.cat([buf, pad], dim=0)
 
 

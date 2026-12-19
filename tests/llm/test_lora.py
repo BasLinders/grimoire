@@ -10,7 +10,6 @@ Coverage:
     InferenceEngine.load_lora — apply adapter post-load
 """
 
-import math
 import tempfile
 from pathlib import Path
 
@@ -400,7 +399,11 @@ class TestEngineLoadLora:
             enc.train(["hello world " * 50], vocab_size=262)
             enc.save(vocab_path)
 
-            engine = InferenceEngine(checkpoint_path=ckpt_path, tokenizer_path=vocab_path)
+            # Pin to CPU: the reference lora_model and ids live on CPU, and the
+            # engine would otherwise auto-select CUDA on a GPU machine.
+            engine = InferenceEngine(
+                checkpoint_path=ckpt_path, tokenizer_path=vocab_path, device="cpu"
+            )
             engine.load_lora(lora_path)
 
             ids = torch.randint(0, 256, (1, 8))
@@ -434,9 +437,7 @@ class TestMergedStateDict:
         assert merged_keys == plain_keys
 
     def test_merged_output_matches_lora_output(self):
-        import copy
         model = _small_model()
-        base_sd = copy.deepcopy(model.state_dict())
 
         model.add_lora_adapters(rank=4, alpha=8.0, targets=["q_proj", "v_proj"])
         for n, p in model.named_parameters():
@@ -456,12 +457,10 @@ class TestMergedStateDict:
 
     def test_merged_state_dict_loadable_as_base_checkpoint(self):
         """merged_state_dict() produces a checkpoint reusable as a new base."""
-        import copy
         import tempfile
         from grimoire_ai.llm.training.checkpoint import save_checkpoint, load_checkpoint
 
         model = _small_model()
-        base_sd = copy.deepcopy(model.state_dict())
         model.add_lora_adapters(rank=4, alpha=8.0, targets=["q_proj", "v_proj"])
         for n, p in model.named_parameters():
             if "lora_B" in n:
