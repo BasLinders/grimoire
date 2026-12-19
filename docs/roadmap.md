@@ -282,16 +282,24 @@ a decode bug; likely not code-fixable.
 - **Major:** checkpoint, tokenizer or `agents.json` incompatibility, a removed CLI flag or public
   name. **Minor:** new opt-in features, a new production checkpoint. **Patch:** fixes.
 
-### E2. Conventional titles and changelog fragments ☐
+### E2. Conventional titles and changelog fragments ☑
 
 - `changes/<slug>.<kind>.md`, kinds `breaking`, `removed`, `changed`, `deprecated`, `added`,
   `fixed`, plus `model` for a new production checkpoint (with its baseline file).
-- A changelog script `check` / `build <version>` assembling `CHANGELOG.md`; a test runs `check`.
+- `tools/changelog.py` `check` / `build <version>` assembling `CHANGELOG.md`; `build` also sets
+  `__version__` (E1) and refuses a version that is not above the current one;
+  `tests/test_changelog.py` runs `check`.
 - CI checks the PR title and the fragment (titles `docs`, `refactor`, `test`, `ci`, `build`,
   `chore`, `style` need none).
-- Releases as `chore(release): X.Y.Z`. First one: 3.1.0, covering what has landed since v3.0
-  (loop-guard fix, dehedged production checkpoint, scripts reorganization, kNN-LM modules, the
-  module splits).
+- Releases as `chore(release): X.Y.Z`; procedure in `changes/README.md`.
+
+### E6. Release 3.1.0 ☐
+
+Fragments for what has landed since v3.0, written from the PRs (#204–#224): templated loop-guard
+fix and production loop-guard config, dehedged production checkpoint (`model`), fine-tune
+checkpoint auto-pruning, dehedge script, scripts reorganization into pipeline stages (`changed`),
+kNN-LM module, sampler hook and gate fitting, the module splits (only where an import path
+changed), the version fix. Then `build 3.1.0`, tag `v3.1.0`.
 
 ### E3. Archive the old plans ☐
 
@@ -312,7 +320,7 @@ regressions. Close the files, or add a Windows CI job once they pass.
 
 | Stage | Items | Why |
 |---|---|---|
-| 1 | E1, E2, this roadmap | Every later PR uses the workflow |
+| 1 | E1, E2, this roadmap, E6 | Every later PR uses the workflow; E6 clears the backlog since v3.0 |
 | 2 | A1, A2, A6 | Nothing else can be judged without a baseline and a noise band |
 | 3 | C1c go/no-go, D1 | Already in flight (maintainer runs); their results are recorded in A1's format |
 | 4 | A3, A4, A5 | Better instruments before the next round of model changes |
@@ -363,5 +371,6 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-19 | `ci/changelog` | E2 | Changelog fragments and PR checks. `changes/README.md` (kinds `breaking`, `removed`, `model`, `changed`, `deprecated`, `added`, `fixed`; `model` for a new production checkpoint with its measured deltas), `tools/changelog.py` (`check`, `check --base --title`, `build <version>`; `build` sets `__version__` and refuses a version not above the current one), `CHANGELOG.md` with an Unreleased heading and pointers to the 1.0–3.0 releases, `.github/workflows/pull-request.yml` (conventional title, fragment unless the type needs none). `tests/test_changelog.py` (27 tests). New item E6: release 3.1.0 with backfilled fragments. Next: E6. |
 | 2026-12-19 | `build/version-source` | E1 | One version source: `grimoire_ai.__version__` = `3.0.0` (was `0.1.0` in two places, against the v3.0 release); `pyproject.toml` reads it via `[tool.setuptools.dynamic]`. Build metadata checked: `Version: 3.0.0`. `tests/test_version.py` (3 tests): `X.Y.Z` form, no static version in `pyproject.toml`, `__version__` assigned in one file only. Tags `vMAJOR.MINOR.PATCH` from the next release (v3.1.0); existing tags left as they are. Next: E2. |
 | 2026-12-19 | `docs/roadmap` | All | Roadmap created from PLAN.md, the topic plans, expansion_PLAN.md, training_PLAN.md, known_bugs.md and SESSION_HANDOFF.md. Parts A (measurement), B (model), C (retrieval), D (data), E (releases); ground rules, evaluation contract, order. Statuses as found: C1a–C1b done, C1c code done (#217) with the go/no-go run open, C2 done (already wired in the chat loader), D1 pretrain rebuilt with fine-tune and comparison open. Next: E1, E2. |
