@@ -92,9 +92,9 @@ from grimoire_ai.llm.model.lora import load_lora, save_lora
 from grimoire_ai.llm.model.transformer import GrimoireTransformer
 from grimoire_ai.llm.tokenizer.bpe import BytePairEncoder
 from grimoire_ai.llm.training.checkpoint import load_checkpoint
-from grimoire_ai.llm.training.embed_tune import (
+from grimoire_ai.llm.training.embed_tune import EmbedTuner
+from grimoire_ai.llm.training.embed_tune_data import (
     DocumentGroupedBatchSampler,
-    EmbedTuner,
     PassageDataset,
     QAPairDataset,
     collate_passages,
