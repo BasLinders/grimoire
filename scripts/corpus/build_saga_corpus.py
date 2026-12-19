@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import sys
 import time
 from pathlib import Path
 
@@ -211,6 +212,11 @@ def main(argv: list[str] | None = None) -> None:
         help="Skip SRD download; only copy hand-authored reference files.",
     )
     args = parser.parse_args(argv)
+    # Progress lines use non-ASCII (→, ✓, …); a redirected/piped stdout on
+    # Windows defaults to cp1252 and would raise UnicodeEncodeError.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     build(output_dir=args.output_dir, skip_download=args.skip_download)
 
 

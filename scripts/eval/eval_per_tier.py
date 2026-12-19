@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-from pathlib import Path
 
 import numpy as np
 import torch
@@ -47,7 +46,7 @@ from grimoire_ai.llm.model.transformer import GrimoireTransformer
 from grimoire_ai.llm.tokenizer.special_tokens import PAD_ID
 from grimoire_ai.llm.training.checkpoint import load_checkpoint
 from grimoire_ai.llm.training.train import _VAL_SPLIT_SEED, _split_by_tier
-from grimoire_ai.llm.training.trainer import _select_amp_dtype
+from grimoire_ai.llm.training.trainer_setup import _select_amp_dtype
 
 
 def _group_val_regions_by_tier(

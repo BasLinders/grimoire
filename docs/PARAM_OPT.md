@@ -229,5 +229,6 @@ Analyse the user's message text before generation and adjust generation defaults
 | `grimoire_ai/llm/inference/sampler.py` | `GenerationConfig` dataclass |
 | `grimoire_ai/llm/inference/engine.py` | Device detection (`lines 133–134`) |
 | `grimoire_ai/agents/registry.py` | Agent loading, gen_config wiring (`lines 140–151`) |
-| `grimoire_ai/llm/training/trainer.py` | Trainer hyperparameter defaults (`lines 100–130`) |
+| `grimoire_ai/llm/training/trainer.py` | `Trainer` hyperparameter defaults (`__init__` signature) and the training loop |
+| `grimoire_ai/llm/training/trainer_setup.py` | Optimizer, LR schedule, AMP dtype, torch.compile, data loaders |
 | `agents.json` | Per-agent gen_config, corpus_dirs, lora_path |

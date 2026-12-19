@@ -80,29 +80,14 @@ RETRO neighbor retrieval (optional, docs/architecture_optimization.md item #3)
     wired into inference too. Left as-is for now since closing it needs a
     second (validation-aligned) neighbor-ids array, not just a code change.
 
-Multi-Token Prediction (optional, docs/architecture_optimization.md item #2)
-    When ``model.config.n_predict > 0``, an auxiliary loss is added: each
-    of the model's ``n_predict`` extra heads predicts a token further
-    ahead than the primary next-token objective (head ``i`` predicts
-    ``i + 2`` positions ahead). Targets for these extra offsets are built
-    from the *same* ``(input_ids, target_ids)`` pair already produced by
-    the dataset — no dataset changes needed — by shifting further into
-    ``input_ids`` and padding the tail of each window with
-    ``ignore_index=-100`` where no target that far ahead exists yet (the
-    last few positions of a window). Because pretraining windows overlap
-    (``TokenizedDataset``'s default 50% stride), the predictions lost to
-    this tail-masking in one window are covered as mid-window predictions
-    in an adjacent one.
 
-    The auxiliary loss is combined into the total training loss as
-    ``primary_loss + mtp_loss_weight * mean(per_head_loss)`` — a small
-    weight (default 0.3, matching DeepSeek-V3's reported value) so the
-    auxiliary signal augments rather than dominates the primary objective.
-    ``evaluate()`` deliberately does NOT include the MTP term: ``val_loss``
-    stays pure next-token cross-entropy so it's directly comparable across
-    MTP-enabled and MTP-disabled runs, and so early stopping/checkpoint
-    selection isn't skewed by an auxiliary term nobody is optimising for at
-    inference time.
+Multi-Token Prediction (optional, docs/architecture_optimization.md item #2)
+    When ``model.config.n_predict > 0``, an auxiliary loss from the extra
+    prediction heads is added to the primary next-token loss, weighted by
+    ``mtp_loss_weight``. ``evaluate()`` deliberately excludes it so
+    ``val_loss`` stays comparable across runs. See ``mtp_loss`` for how the
+    targets are derived and why.
+
 
     Combining the two: when both ``neighbor_ids`` and
     ``model.config.n_predict > 0`` are active, the training-loop forward
@@ -112,8 +97,6 @@ Multi-Token Prediction (optional, docs/architecture_optimization.md item #2)
     place these two features' code paths actually intersect.
 """
 
-import logging
-import math
 import threading
 import time
 from pathlib import Path
@@ -122,82 +105,22 @@ from typing import Callable, Optional, Sequence
 import numpy as np
 import torch
 import torch.nn.functional as F
-from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
+from torch.utils.data import Dataset
 
-from grimoire_ai.llm.data.collator import PaddingCollator
-from grimoire_ai.llm.data.neighbor_dataset import NeighborAugmentedDataset, collate_with_neighbors
-from grimoire_ai.llm.device import select_device, torch_has_triton
+from grimoire_ai.llm.device import select_device
 from grimoire_ai.llm.model.transformer import GrimoireTransformer
-from grimoire_ai.llm.tokenizer.special_tokens import PAD_ID
-from grimoire_ai.llm.training.checkpoint import (
-    load_checkpoint,
-    resize_checkpoint_vocab,
-    resize_optimizer_vocab_state,
-    save_checkpoint,
+from grimoire_ai.llm.training.mtp_loss import mtp_auxiliary_loss
+from grimoire_ai.llm.training.trainer_checkpoints import CheckpointMixin
+from grimoire_ai.llm.training.trainer_setup import (
+    _select_amp_dtype,
+    build_data_loaders,
+    build_lr_scheduler,
+    build_optimizer,
+    compile_forward_model,
 )
 
 
-def _mtp_target(full_ids: torch.Tensor, offset: int, seq_len: int) -> torch.Tensor:
-    """Build one Multi-Token Prediction head's targets from the token stream.
-
-    ``full_ids`` is ``input_ids`` with the one extra real token from
-    ``target_ids`` appended (length ``seq_len + 1``) — the longest run of
-    genuine corpus tokens available without touching the dataset. For an
-    MTP head predicting ``offset`` positions ahead (``offset >= 2``; ``1``
-    is the primary head, handled separately with the existing
-    ``target_ids``), position ``t``'s target is ``full_ids[t + offset]``
-    when that index exists, else there is no real token that far ahead in
-    this window and the position is masked with ``-100`` (ignored by
-    ``cross_entropy``, identical to how padding is already handled).
-
-    Args:
-        full_ids: ``(batch, seq_len + 1)`` — ``input_ids`` with
-            ``target_ids[:, -1:]`` appended.
-        offset: How many positions ahead this head predicts. Must be
-            ``>= 2``.
-        seq_len: The window length (``input_ids.shape[1]``) — the returned
-            tensor always has this length so it aligns with the head's
-            logits.
-
-    Returns:
-        ``(batch, seq_len)`` integer tensor, ``-100`` past the point where
-        no real target token exists yet in this window.
-    """
-    shifted = full_ids[:, offset:]  # (batch, seq_len + 1 - offset), possibly empty
-    pad_len = seq_len - shifted.shape[1]
-    if pad_len <= 0:
-        return shifted[:, :seq_len]
-    pad = torch.full(
-        (shifted.shape[0], pad_len), -100, dtype=shifted.dtype, device=shifted.device
-    )
-    return torch.cat([shifted, pad], dim=1)
-
-
-def _select_amp_dtype(use_amp: bool) -> tuple[torch.dtype, bool]:
-    """Pick the AMP dtype and whether ``GradScaler`` should actually scale.
-
-    bf16 has fp32's exponent range and never underflows, so it needs no
-    loss scaling -- preferred whenever the GPU's tensor cores support it
-    (Ampere+, via ``torch.cuda.is_bf16_supported()``). Older CUDA GPUs fall
-    back to fp16 + ``GradScaler``, the original path (fp16's narrow
-    exponent range underflows without loss scaling).
-
-    Args:
-        use_amp: Whether AMP is active at all (``device == "cuda"``). When
-            ``False``, returns fp16/disabled without querying CUDA -- safe
-            to call on any device, including one with no GPU at all.
-
-    Returns:
-        ``(dtype, grad_scaler_enabled)``. ``grad_scaler_enabled`` is
-        ``False`` whenever ``dtype`` is bf16 or ``use_amp`` is ``False``;
-        ``True`` only for the fp16-on-CUDA fallback.
-    """
-    if use_amp and torch.cuda.is_bf16_supported():
-        return torch.bfloat16, False
-    return torch.float16, use_amp
-
-
-class Trainer:
+class Trainer(CheckpointMixin):
     """Manages the full training loop for a ``GrimoireTransformer``.
 
     Instantiate with a model and dataset, then call ``train()``.  The
@@ -398,6 +321,7 @@ class Trainer:
         self._model_state_dict_fn = model_state_dict_fn
         self._stop_event = stop_event
 
+
         # --- Device setup -----------------------------------------------
         # CUDA > MPS (Apple Silicon) > CPU. The CUDA-only optimizations below
         # (cuDNN benchmark, torch.compile, AMP/GradScaler, pinned memory) are
@@ -425,50 +349,10 @@ class Trainer:
             raise ValueError(f"mtp_loss_weight ({mtp_loss_weight}) must be non-negative.")
         self.mtp_loss_weight = mtp_loss_weight
 
-        # torch.compile() traces the model graph and emits optimised CUDA
-        # kernels (operator fusion, reduced memory traffic).  Falls back
-        # silently on CPU or if compilation is unavailable.
-        #
-        # compile_mode (docs/speed_optimization.md item #3): None (default)
-        # uses torch.compile's default mode -- fast to warm up, the right
-        # choice for short runs (fine-tuning, a few hundred steps) where
-        # extra warmup cost may not be recouped. "max-autotune" spends much
-        # longer per-shape autotuning kernels in exchange for faster steady-
-        # state steps -- worth it for pretraining's thousands of steps at
-        # one fixed (batch_size, seq_len) shape, where that cost amortizes.
-        # Left opt-in rather than switched by default: the actual crossover
-        # point depends on hardware, not just step count, so this needs an
-        # A/B on the GPU it will actually run on before becoming a default.
-        #
-        # IMPORTANT: the compiled wrapper is kept as a SEPARATE handle used
-        # only for the forward pass.  ``self.model`` stays the raw module so
-        # that ``state_dict()`` / ``load_state_dict()`` keys are NOT prefixed
-        # with ``_orig_mod.`` — otherwise checkpoints would be incompatible
-        # with the inference engine and with non-compiled resume runs.
-        # torch.compile shares the underlying parameters, so loading into the
-        # raw module also updates the weights the compiled handle executes.
-        self._forward_model = self.model
-        if device == "cuda" and hasattr(torch, "compile"):
-            if hasattr(torch, "_dynamo"):
-                torch._dynamo.config.suppress_errors = True
-                torch._dynamo.config.verbose = False
-                # ``suppress_errors`` only stops the BackendCompilerFailed
-                # exception from propagating — dynamo still unconditionally
-                # logs a WARNING with the full traceback for every frame it
-                # falls back on.  This is expected and harmless when Triton
-                # itself isn't installed (e.g. Windows), so raise the logger
-                # level only in that known case — leave it untouched
-                # otherwise so a *genuine* compile regression on a working
-                # Triton setup still surfaces a visible warning instead of
-                # silently degrading to eager.
-                if not torch_has_triton():
-                    try:
-                        torch._logging.set_logs(
-                            dynamo=logging.ERROR, inductor=logging.ERROR
-                        )
-                    except Exception:
-                        pass
-            self._forward_model = torch.compile(self.model, mode=compile_mode)
+        # torch.compile on CUDA only; self.model stays the raw module so
+        # checkpoint keys are never prefixed with ``_orig_mod.`` -- see
+        # compile_forward_model for the full rationale.
+        self._forward_model = compile_forward_model(self.model, device, compile_mode)
         self.compile_mode = compile_mode
 
         # GradScaler is a no-op whenever _grad_scaler_enabled is False (CPU,
@@ -476,135 +360,24 @@ class Trainer:
         # branching in the training loop.
         self._scaler = torch.amp.GradScaler("cuda", enabled=self._grad_scaler_enabled)
 
-        # --- Optimizer --------------------------------------------------
-        # Separate parameters into two groups:
-        # - weight matrices (2-D): apply weight decay
-        # - all others (biases, RMSNorm weights, embedding): no decay
-        decay_params = [
-            p for name, p in model.named_parameters()
-            if p.requires_grad and p.dim() >= 2
-        ]
-        no_decay_params = [
-            p for name, p in model.named_parameters()
-            if p.requires_grad and p.dim() < 2
-        ]
-        self._optimizer = torch.optim.AdamW(
-            [
-                {"params": decay_params,    "weight_decay": 0.1},
-                {"params": no_decay_params, "weight_decay": 0.0},
-            ],
-            lr=peak_lr,
-            betas=(0.9, 0.95),
-            eps=1e-8,
+        # --- Optimizer + LR schedule (linear warmup + cosine decay) -----
+        self._optimizer = build_optimizer(model, peak_lr)
+        self._scheduler = build_lr_scheduler(
+            self._optimizer, warmup_steps, total_steps, min_ratio=self.min_lr / self.peak_lr,
         )
 
-        # --- LR scheduler: linear warmup + cosine decay -----------------
-        def _lr_lambda(step: int) -> float:
-            """Compute the LR multiplier at a given optimizer step.
-
-            Returns a value in [min_ratio, 1.0] where the LR at step s is
-            ``peak_lr × _lr_lambda(s)``.  During warmup the multiplier
-            rises linearly from 0 to 1.  After warmup it follows a cosine
-            curve from 1 down to ``min_lr / peak_lr``.
-            """
-            if step < warmup_steps:
-                return step / max(warmup_steps, 1)
-            progress = (step - warmup_steps) / max(total_steps - warmup_steps, 1)
-            cosine = 0.5 * (1.0 + math.cos(math.pi * progress))
-            min_ratio = self.min_lr / self.peak_lr
-            return min_ratio + (1.0 - min_ratio) * cosine
-
-        self._scheduler = torch.optim.lr_scheduler.LambdaLR(
-            self._optimizer, lr_lambda=_lr_lambda
-        )
-
-        # --- Optional RETRO neighbor retrieval ---------------------------
+        # --- Data loaders (optional RETRO neighbors, optional weighting) --
         # See the module docstring's "RETRO neighbor retrieval" section.
         self._neighbor_ids = neighbor_ids
-        collate_fn: Callable = PaddingCollator(pad_id=PAD_ID)
-        if neighbor_ids is not None:
-            if self.config.retro_layers is None:
-                raise ValueError(
-                    "neighbor_ids was given but model.config.retro_layers is "
-                    "None -- the model has no Chunked Cross-Attention "
-                    "sublayers to consume them. Set retro_layers when "
-                    "building the model, or omit neighbor_ids."
-                )
-            train_dataset = NeighborAugmentedDataset(train_dataset, neighbor_ids)
-            collate_fn = collate_with_neighbors
-
-        # --- DataLoader -------------------------------------------------
-        # With per-window importance weights, draw windows in proportion to
-        # their difficulty (a WeightedRandomSampler) instead of uniformly.
-        # Harder windows — those a short warm-up run still predicts poorly —
-        # are sampled more often, focusing compute where the model has the most
-        # to learn.  Without weights, fall back to plain uniform shuffling.
-        sampler = self._build_weighted_sampler(sample_weights, train_dataset)
-        self._loader = DataLoader(
+        self._loader, self._val_loader = build_data_loaders(
             train_dataset,
+            val_dataset,
             batch_size=batch_size,
-            shuffle=(sampler is None),
-            sampler=sampler,
-            collate_fn=collate_fn,
             num_workers=num_workers,
-            pin_memory=(device == "cuda"),
-            drop_last=True,
-        )
-
-        # Validation loader (optional).  Not shuffled, so the eval estimate is
-        # over a fixed slice of held-out data and comparable across steps.
-        self._val_loader: Optional[DataLoader] = None
-        if val_dataset is not None:
-            self._val_loader = DataLoader(
-                val_dataset,
-                batch_size=batch_size,
-                shuffle=False,
-                collate_fn=PaddingCollator(pad_id=PAD_ID),
-                num_workers=num_workers,
-                pin_memory=(device == "cuda"),
-                drop_last=False,
-            )
-
-    @staticmethod
-    def _build_weighted_sampler(
-        sample_weights: Optional[Sequence[float]],
-        train_dataset: Dataset,
-    ) -> Optional[WeightedRandomSampler]:
-        """Build a difficulty-weighted sampler, or ``None`` for uniform sampling.
-
-        Args:
-            sample_weights: One non-negative weight per dataset window, aligned
-                to ``train_dataset`` order.  ``None`` disables weighting.
-            train_dataset: The training dataset (used to validate the length).
-
-        Returns:
-            A ``WeightedRandomSampler`` over the dataset, or ``None`` when no
-            weights were supplied.
-
-        Raises:
-            ValueError: If the weights length does not match the dataset, or if
-                the weights are non-finite, negative, or sum to zero.
-        """
-        if sample_weights is None:
-            return None
-
-        w = np.asarray(list(sample_weights), dtype=np.float64)
-        n = len(train_dataset)  # type: ignore[arg-type]
-        if w.shape[0] != n:
-            raise ValueError(
-                f"sample_weights has {w.shape[0]} entries but the training "
-                f"dataset has {n} windows. The weights file must be scored on "
-                f"the same corpus, seq_len, stride, and split as training."
-            )
-        if not np.isfinite(w).all() or (w < 0).any():
-            raise ValueError("sample_weights must be finite and non-negative.")
-        if w.sum() <= 0:
-            raise ValueError("sample_weights must not all be zero.")
-
-        return WeightedRandomSampler(
-            weights=torch.as_tensor(w, dtype=torch.double),
-            num_samples=n,
-            replacement=True,
+            device=device,
+            sample_weights=sample_weights,
+            neighbor_ids=neighbor_ids,
+            retro_layers=self.config.retro_layers,
         )
 
     # ------------------------------------------------------------------
@@ -721,20 +494,11 @@ class Trainer:
                     ignore_index=-100,
                 )
                 if n_predict > 0:
-                    # See _mtp_target and the module docstring's "Multi-Token
-                    # Prediction" section for how these targets are derived
-                    # from input_ids/target_ids without any dataset changes.
-                    seq_len = input_ids.shape[1]
-                    full_ids = torch.cat([input_ids, target_ids[:, -1:]], dim=1)
-                    mtp_loss = sum(
-                        F.cross_entropy(
-                            mtp_logits[i].view(-1, self.config.vocab_size),
-                            _mtp_target(full_ids, i + 2, seq_len).view(-1),
-                            ignore_index=-100,
-                        )
-                        for i in range(n_predict)
-                    ) / n_predict
-                    loss = loss + self.mtp_loss_weight * mtp_loss
+                    # See mtp_loss for how these targets are derived from
+                    # input_ids/target_ids without any dataset changes.
+                    loss = loss + self.mtp_loss_weight * mtp_auxiliary_loss(
+                        mtp_logits, input_ids, target_ids, n_predict, self.config.vocab_size,
+                    )
                 # Scale loss by 1/accumulate_steps so the gradient is the
                 # mean over all micro-batches in this optimizer step.
                 loss = loss / self.accumulate_steps
@@ -853,94 +617,6 @@ class Trainer:
         if self._on_done is not None:
             self._on_done(self._step, elapsed_total)
 
-    def _save_checkpoint_now(self, t_start: float) -> None:
-        """Write a checkpoint at the current step and fire the on_save callback.
-
-        Shared by the periodic save_every check and the unconditional final
-        save in train(), so both produce identical files/log lines and both
-        update _last_saved_step to avoid a redundant duplicate write.
-        """
-        elapsed_total = time.time() - t_start
-        ckpt_path = self.checkpoint_dir / f"step_{self._step:07d}.pt"
-        save_checkpoint(
-            path=str(ckpt_path),
-            model=self.model,
-            optimizer=self._optimizer,
-            scheduler=self._scheduler,
-            step=self._step,
-            config_dict=self.config.to_dict(),
-            train_loss=self._last_avg_loss,
-            scaler=self._scaler if self._use_amp else None,
-            model_state_dict=self._model_state_dict_fn() if self._model_state_dict_fn else None,
-        )
-        self._last_saved_step = self._step
-        print(f"  -> checkpoint saved: {ckpt_path}")
-        self._prune_old_checkpoints()
-        if self._on_save is not None:
-            self._on_save(self._step, elapsed_total)
-
-    def _prune_old_checkpoints(self) -> None:
-        """Delete step checkpoints beyond the last N, if keep_last_n_checkpoints is set.
-
-        ``step_{step:07d}.pt`` filenames are fixed-width zero-padded, so a
-        plain lexicographic sort of the glob already matches step order --
-        no need to parse the step number out. No-op when
-        keep_last_n_checkpoints is None (the default) or the count hasn't
-        exceeded it yet.
-        """
-        if self._keep_last_n_checkpoints is None:
-            return
-        step_ckpts = sorted(self.checkpoint_dir.glob("step_*.pt"))
-        excess = len(step_ckpts) - self._keep_last_n_checkpoints
-        if excess <= 0:
-            return
-        for old_ckpt in step_ckpts[:excess]:
-            old_ckpt.unlink()
-
-    # ------------------------------------------------------------------
-    # Stochastic Weight Averaging
-    # ------------------------------------------------------------------
-
-    def _update_swa(self) -> None:
-        """Fold the current model weights into the running SWA average.
-
-        The ``AveragedModel`` is created lazily on the first call so that no
-        extra memory is reserved when SWA is disabled or never reached (e.g.
-        when early stopping fires before ``swa_start``).
-        """
-        from torch.optim.swa_utils import AveragedModel
-        if self._swa_model is None:
-            self._swa_model = AveragedModel(self.model)
-        else:
-            self._swa_model.update_parameters(self.model)
-        self._swa_n += 1
-
-    def _finalize_swa(self) -> None:
-        """Write the averaged SWA weights to ``{checkpoint_dir}/swa.pt``.
-
-        No-op (with a note) when no snapshots were collected, which happens if
-        the run ended before ``swa_start`` — e.g. early stopping triggered
-        first.
-        """
-        if self._swa_model is None:
-            print("  -> SWA: no snapshots collected (run ended before swa_start); nothing saved.")
-            return
-        swa_path = self.checkpoint_dir / "swa.pt"
-        swa_inner = self._swa_model.module
-        swa_sd_fn = self._model_state_dict_fn and getattr(swa_inner, "merged_state_dict", None)
-        save_checkpoint(
-            path=str(swa_path),
-            model=swa_inner,
-            optimizer=self._optimizer,
-            scheduler=self._scheduler,
-            step=self._step,
-            config_dict=self.config.to_dict(),
-            train_loss=self._last_avg_loss,
-            scaler=self._scaler if self._use_amp else None,
-            model_state_dict=swa_sd_fn() if swa_sd_fn else None,
-        )
-        print(f"  -> SWA: averaged {self._swa_n} snapshot(s) saved to {swa_path}")
-
     # ------------------------------------------------------------------
     # Evaluation
     # ------------------------------------------------------------------
@@ -1019,69 +695,3 @@ class Trainer:
         if self._early_stopper is None or not self._last_val_batch_losses:
             return False
         return self._early_stopper.update(self._last_val_batch_losses)
-
-    # ------------------------------------------------------------------
-    # Resume helper
-    # ------------------------------------------------------------------
-
-    def _load_resume(self, path: str) -> None:
-        """Restore model, optimizer, scaler, and step from a checkpoint.
-
-        If ``self.model`` was built with a larger ``vocab_size`` than the
-        checkpoint (e.g. after ``BytePairEncoder.extend()``), the
-        checkpoint's embedding/output_head weight and the optimizer's
-        momentum buffers for that parameter are grown to match before
-        loading — see ``resize_checkpoint_vocab`` and
-        ``resize_optimizer_vocab_state``.  A *smaller* vocab_size is
-        rejected with ``ValueError`` rather than silently truncating
-        learned rows.
-
-        Args:
-            path: Path to a checkpoint ``.pt`` file produced by
-                ``save_checkpoint``.
-
-        Raises:
-            ValueError: If ``self.model``'s vocab_size is smaller than the
-                checkpoint's.
-        """
-        print(f"Resuming from checkpoint: {path}")
-        ckpt = load_checkpoint(path)
-
-        new_vocab_size = self.model.config.vocab_size
-        ckpt_cfg = ckpt.get("config")
-        ckpt_vocab_size = ckpt_cfg.get("vocab_size") if isinstance(ckpt_cfg, dict) else None
-        vocab_size_changed = ckpt_vocab_size is not None and new_vocab_size != ckpt_vocab_size
-        if vocab_size_changed:
-            print(f"  Vocabulary size changed ({ckpt_vocab_size:,} -> "
-                  f"{new_vocab_size:,}); resizing checkpoint embeddings ...")
-            ckpt = resize_checkpoint_vocab(ckpt, new_vocab_size)
-
-        self.model.load_state_dict(ckpt["model"])
-        self._optimizer.load_state_dict(ckpt["optimizer"])
-        if vocab_size_changed:
-            # AdamW's restored momentum buffers still have the checkpoint's
-            # old (smaller) row count; pad them with zeros for the newly
-            # added vocabulary ids before any optimizer.step() runs.
-            resize_optimizer_vocab_state(
-                self._optimizer, self.model.embedding.weight, new_vocab_size
-            )
-        # Checkpoints are always loaded with map_location="cpu"; move optimizer
-        # state tensors (momentum, variance buffers) to the training device so
-        # AdamW doesn't mix CPU state with CUDA parameters on the first step.
-        for state in self._optimizer.state.values():
-            for k, v in state.items():
-                if isinstance(v, torch.Tensor):
-                    state[k] = v.to(self.device)
-        if ckpt.get("scaler") is not None and self._use_amp:
-            self._scaler.load_state_dict(ckpt["scaler"])
-
-        self._step = ckpt["step"]
-        if "scheduler" in ckpt:
-            self._scheduler.load_state_dict(ckpt["scheduler"])
-        else:
-            # Legacy checkpoints without scheduler state: replay steps to
-            # approximate the correct LR (less accurate but better than nothing).
-            for _ in range(self._step):
-                self._scheduler.step()
-
-        print(f"  Resumed at step {self._step} / {self.total_steps}")

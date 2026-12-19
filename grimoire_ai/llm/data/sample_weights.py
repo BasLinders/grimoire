@@ -10,8 +10,8 @@ literature) and writes two sidecar files next to the tokenized corpus:
 
 This module converts those document-level weights into a per-window weights
 array aligned to a ``TokenizedDataset``'s window order — the same array
-shape and convention ``trainer.py``'s ``sample_weights`` /
-``WeightedRandomSampler`` already expects, and that
+shape and convention ``Trainer``'s ``sample_weights`` /
+``WeightedRandomSampler`` (``trainer_setup.build_weighted_sampler``) already expects, and that
 ``scripts/finetune/score_difficulty.py`` already produces for difficulty-based
 weighting. Used by both ``scripts/finetune/build_source_weights.py`` (CLI) and the
 Gradio UI's Pre-train tab, so the two stay in exact agreement.

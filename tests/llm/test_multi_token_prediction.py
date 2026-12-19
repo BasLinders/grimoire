@@ -6,7 +6,7 @@ decoding:
 - ``GrimoireTransformer``: MTP heads are built only when requested, are
   opt-in per forward() call even when built, and gradients from the
   auxiliary heads reach both the heads themselves and the shared trunk.
-- ``trainer.py``'s ``_mtp_target`` helper (pure token-shifting logic) and a
+- ``mtp_loss.py``'s ``_mtp_target`` helper (pure token-shifting logic) and a
   full ``Trainer.train()`` run with MTP enabled, proving the auxiliary loss
   is actually wired into a real training step end to end.
 """
@@ -16,12 +16,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
-import torch.nn.functional as F
 
 from grimoire_ai.llm.data.dataset import TokenizedDataset
 from grimoire_ai.llm.model.config import TransformerConfig
 from grimoire_ai.llm.model.transformer import GrimoireTransformer
-from grimoire_ai.llm.training.trainer import Trainer, _mtp_target
+from grimoire_ai.llm.training.mtp_loss import _mtp_target
+from grimoire_ai.llm.training.trainer import Trainer
 
 
 # ---------------------------------------------------------------------------

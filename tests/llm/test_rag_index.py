@@ -10,6 +10,7 @@ Covers:
 """
 
 import json
+import os
 
 import numpy as np
 import pytest
@@ -182,7 +183,13 @@ class TestStaleness:
         cache_dir = tmp_path / "cache"
 
         h1 = RagIndex.compute_source_hashes([corpus_dir], cache_dir=cache_dir)
+        mtime_ns = f.stat().st_mtime_ns
         f.write_text("version 2", encoding="utf-8")
+        # Same size as "version 1", so only the mtime distinguishes the edit.
+        # Back-to-back writes can share an mtime on coarse/lazy filesystems
+        # (seen intermittently on Windows), so advance it explicitly.
+        bumped = mtime_ns + 2_000_000_000
+        os.utime(f, ns=(bumped, bumped))
         h2 = RagIndex.compute_source_hashes([corpus_dir], cache_dir=cache_dir)
         assert h1 != h2
 
