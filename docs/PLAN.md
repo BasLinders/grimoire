@@ -1,4 +1,6 @@
-# Grimoire Roadmap
+# Grimoire Roadmap (history)
+
+> Superseded as the plan of record by [roadmap.md](roadmap.md). This file is kept as the history of Phases 1–2.5.
 
 ---
 

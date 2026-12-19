@@ -1,0 +1,364 @@
+# Roadmap
+
+The plan of record for Grimoire's model, retrieval, data and release work. **Every PR updates this
+document:** set the status of the items it touches and add a row to the
+[progress log](#progress-log).
+
+It replaces the phase tables in [PLAN.md](PLAN.md) and the status tables of the topic plans
+([architecture_optimization.md](architecture_optimization.md),
+[inference_optimization.md](inference_optimization.md),
+[speed_optimization.md](speed_optimization.md), [KNN_LM.md](KNN_LM.md),
+[corpus_index_scaling.md](corpus_index_scaling.md), [tools.md](tools.md)) and the open items of
+[expansion_PLAN.md](expansion_PLAN.md), [training_PLAN.md](training_PLAN.md),
+[known_bugs.md](known_bugs.md) and [SESSION_HANDOFF.md](SESSION_HANDOFF.md). Those documents stay
+as design notes and history; their open items now live in Parts A–E below. What shipped before
+this roadmap is summarized in [§10](#shipped-before-this-roadmap).
+
+Status: ☐ open · ◐ in progress · ☑ done · ⏸ parked.
+
+## 1. Goal and context
+
+**Goal.** Grimoire aims to be the best-in-class small, from-scratch, retrieval-grounded language
+model engine: a model that runs on consumer hardware, answers from its corpus rather than from
+invention, and whose every quality claim is measured against a pinned baseline with its noise
+stated. Grimoire competes on grounding and on the rigour of its measurement, not on parameter
+count.
+
+**Context.** Own BPE tokenizer, a decoder-only transformer (GQA or MLA, RoPE, SwiGLU, RMSNorm;
+presets `small-25M`, `medium-85M`, `large-250M`), pre-train and fine-tune pipelines, LoRA, and a
+hybrid lexical + semantic retrieval layer with reranking, CRAG and constrained decoding. One agent,
+Saga (D&D 5e rules, encounter maths, probability). Last release v3.0 (2026-08-17).
+
+- **Production:** `checkpoints/finetune/general-expansion-v1-dehedged/step_0013213.pt`, on the
+  `general_expansion_v1` pretrain (`small-25M`). Quiz, 5 seeds: pass rate 21.6%, keyword recall
+  13.7%, token F1 0.223.
+- **Corpus:** about 470M tokens, about 94% of the 20:1 target for `small-25M`.
+
+Three gaps motivate this plan:
+
+- **Measurement.** The quiz has 49 items: at a 21.6% pass rate the 95% interval is about ±11.5
+  points from item sampling alone, before generation noise. Results live in loose `.txt` files in
+  the repo root and in `data/eval/` (gitignored); there is no pinned baseline, no recorded noise
+  band, and ship decisions are made by reading tables by eye (Part A).
+- **Open quality levers** in model, retrieval and data, scattered over a dozen documents
+  (Parts B–D).
+- **Releases.** `pyproject.toml` says `0.1.0` while the releases say v3.0, tags are spelled
+  `V1.0` / `v2.0` / `v3.0`, and release notes are written after the fact from the commit log
+  (Part E).
+
+## 2. Ground rules
+
+These apply to every item.
+
+1. **Measured against production.** A change that can alter model output, retrieval or training
+   data reports its result against the pinned baseline (A1) with the same seeds and settings. It
+   ships only with a clear win on at least one metric and no regression outside the noise band
+   (A2) on the others.
+2. **Paired comparisons.** Two checkpoints are compared on the same items: paired bootstrap or
+   McNemar on the discordant items, not two independent means.
+3. **The test set is never fitted.** `scripts/eval/data/saga_quiz.jsonl` (and its successor, A3)
+   is never used to fit, tune or select anything. Dev sets used for fitting are checked for
+   overlap with the fine-tune mix (as `fit_knn_gate.py --exclude` does).
+4. **Negative results are recorded** in the progress log with the same care as wins (as Steps 8
+   and 10 of [training_PLAN.md](training_PLAN.md) were).
+5. **Design note first** for items marked ✎: goal, design, scope cuts against the source paper,
+   how it will be measured, go/no-go criterion. Cite the papers.
+6. **The model's own embeddings first.** Retrieval work optimizes `--encoder model`.
+   MiniLM / MPNet are baselines to check against, not targets.
+7. **Opt-in and backward compatible.** New architecture and decoding options default to off;
+   existing checkpoints load unchanged. Breaking checkpoint, tokenizer or `agents.json`
+   compatibility is a major version.
+8. **Data provenance.** Public-domain or openly licensed sources only, official content
+   separated from third-party content, no bulk LLM-generated text (see
+   [expansion_PLAN.md](expansion_PLAN.md)).
+9. **Heavy runs are the maintainer's.** Training, scrapes and full evals run on the maintainer's
+   GPU. A PR that needs one includes the exact command; the result is posted in its log row.
+10. **Small PRs**: one item, or one slice of one, per PR.
+
+**Workflow.** One branch per PR, named for the work (e.g. `eval/baseline-file`). The maintainer
+commits and pushes; the PR title and body come with the change.
+
+- **Conventional titles** (from E2): `<type>(<scope>): <summary>`, e.g.
+  `feat(eval): pinned baseline file (A1)`. Types: `feat`, `fix`, `perf`, `revert`, `docs`,
+  `refactor`, `test`, `ci`, `build`, `chore`, `style`; `!` before the colon marks a breaking change.
+- **Changelog fragments** (from E2): a PR with a change users can see adds one file to `changes/`.
+- **Prose follows the numbers.** A log row or release note claims nothing its measured deltas do
+  not support.
+
+## 3. Evaluation contract
+
+What "measured" means, in two tiers.
+
+- **CI tier (automatic, every PR).** Deterministic and cheap: unit and integration tests, a
+  tiny-model smoke train and eval with fixed expectations, decoding-guard and tokenizer
+  round-trip tests, eval-harness determinism (A6).
+- **Baseline tier (maintainer, per item).** The pinned suite (A1) on the candidate and on
+  production with the same seeds: perplexity, per-tier validation loss, retrieval, quiz, scripted
+  qualitative metrics (A5). The result is a committed JSON file and a delta table in the log row.
+
+A baseline file records: checkpoint path and SHA-256, git commit, eval suite version, seeds,
+generation config, corpus manifest hash (D6), and per metric the value, its noise band and the
+paired interval against production.
+
+## 4. Part A — Trust and measurement
+
+Comes first; it applies to everything after.
+
+### A1. Pinned eval suite and baseline file ☐
+
+- `evals/baselines/<checkpoint-name>.json` committed, in the format of §3. Production gets the
+  first one.
+- `evaluate.py --baseline <file>` runs the suite and writes the candidate's file plus a paired
+  delta table.
+- The root `.txt` result files move to `evals/history/` or are deleted once their numbers are in
+  a baseline file or the log.
+
+### A2. Noise band ☐
+
+- Measure seed-to-seed spread per metric on production (at least 10 seeds), stored in its
+  baseline file.
+- A delta is reported as "inside" or "outside" the band; ground rule 1 uses it.
+- Known so far: Step 10's quiz comparison moved 0.4 points of pass rate between two checkpoints
+  across 5 seeds, read as a tie.
+
+### A3. Larger quiz with gold sources ☐ ✎
+
+- 49 items cannot resolve differences under about 10 points. Grow to at least 200, split by
+  category (rules, maths, probability, lore), each with the corpus file that answers it.
+- Gold sources enable a retrieval-hit metric on the quiz itself (the dropped `eval_factual.py`
+  idea from [KNN_LM.md](KNN_LM.md)).
+- Stays a test set (ground rule 3); a separate dev split for fitting.
+
+### A4. Retrieval eval on the model's own embeddings ☐
+
+- Rebuild the stale semantic index (`data/corpus/saga/.semantic_index/`, 73 of about 1,469 files
+  embedded).
+- Beyond keyword-in-top-1 on 20 queries: recall@k and MRR on A3's gold sources.
+- MiniLM and MPNet as baseline rows, including the open re-measurement of MiniLM at
+  `--quiz-repetition-penalty 1.3`.
+
+### A5. Scripted qualitative metrics ☐
+
+- Hedge-phrase rate, forum-voice rate, raw markdown leak rate, repetition-loop rate and
+  `copy_ratio` computed by script over `qualitative_check.py` / `compare_checkpoints.py` output,
+  instead of hand counts.
+- The hand read stays, as a check on the script.
+
+### A6. CI tier ☐
+
+- A tiny-model smoke train → fine-tune → eval in CI with pinned expectations.
+- The harness gives identical results for identical seeds (determinism test).
+
+### A7. RETRO validation loss excludes neighbours ☐
+
+`evaluate()` drops the neighbour context for RETRO models, so their `val_loss` understates what
+they do (known limitation of [architecture_optimization.md](architecture_optimization.md) #3).
+
+## 5. Part B — Model and training
+
+### B1. Training-recipe bundle ☐ ✎
+
+From [architecture_optimization.md](architecture_optimization.md) #6. Each knob is its own PR,
+off by default, measured on `small-25M` against a same-steps control run.
+
+- **B1a.** Post-hoc EMA over saved checkpoints (no training change). ☐
+- **B1b.** WSD learning-rate schedule. ☐
+- **B1c.** QK-norm. ☐
+- **B1d.** Value residuals and per-head gating. ☐
+- **B1e.** Muon / NorMuon optimizer. ☐
+- **B1f.** μP, transfer from `small-25M` to `medium-85M`. ☐
+
+### B2. Training throughput ☐
+
+From [speed_optimization.md](speed_optimization.md).
+
+- **B2a.** A/B of `--compile-mode max-autotune` on real hardware (shipped in #185, unmeasured). ☐
+- **B2b.** `batch_size` vs `accumulate_steps` rebalance (test protocol ready, #4). ☐
+- **B2c.** Scoped MPS mixed precision and compile (#6). ⏸ No Apple Silicon hardware.
+
+### B3. MLA export to GGUF ⏸
+
+Still `NotImplementedError`; needs llama.cpp's `deepseek2` conventions checked against a real
+binary.
+
+### B4. Pruning / sparsity ☐
+
+Low effort, modest gain at this scale; needs iterative prune + fine-tune recovery, measured
+under A1.
+
+### B5. Knowledge distillation ⏸
+
+Needs a teacher model. Highest potential quality per parameter.
+
+## 6. Part C — Retrieval and grounding
+
+### C1. Scoped kNN-LM and best-of-N
+
+Design: [KNN_LM.md](KNN_LM.md).
+
+- **C1a.** `knn_lm.py` module. ☑ (#215)
+- **C1b.** Sampler logit hook, `InferenceEngine(knn_lm=...)`. ☑ (#216)
+- **C1c.** Gate fitting (`fit_knn_gate.py`): code ☑ (#217); go/no-go run ◐. **Go/no-go:** fused
+  NLL below LM NLL on the held-out dev set, else stop the kNN track and check retrieval quality
+  and key/query alignment.
+- **C1d.** `evaluate.py` ablation: plain / +kNN / +BoN / +both, with `copy_ratio`. ☐
+- **C1e.** Best-of-N with the grounding score. ☐ (stands on its own whatever C1c finds)
+- **C1f.** Preference tuning (DPO on a LoRA adapter). ⏸ Until C1d shows kNN or BoN helps.
+
+### C2. Semantic and LoRA retrieval in the live chat UI ☑
+
+Listed as open in [expansion_PLAN.md](expansion_PLAN.md), but already wired:
+`grimoire_ai/ui/chat_parts/loading.py` builds a `SemanticRetriever` on the model's own embeddings
+(LoRA included, cached index with a freshness check) or on an external encoder.
+
+### C3. Corpus index memory scaling ☐ ✎
+
+[corpus_index_scaling.md](corpus_index_scaling.md): `CorpusIndex` has no memory ceiling. Option 3
+(disk-backed index, e.g. SQLite FTS5, build once and update) keeping the word-sharing candidate
+narrowing. Eval works around it with `--corpus-limit`; chat does not.
+
+### C4. Self-speculative decoding via MTP ☐ ✎
+
+Use the MTP heads as the draft instead of a second model. Only if generation latency is measured
+as the bottleneck.
+
+### C5. Self-RAG ⏸
+
+Needs reflection-token fine-tune data.
+
+## 7. Part D — Corpus and fine-tune data
+
+### D1. Reweighted pretrain × dehedged fine-tune ◐
+
+From [SESSION_HANDOFF.md](SESSION_HANDOFF.md). Never tried together: Step 8's reweighted pretrain
+(`general_expansion_v3`, forum voice 0/6 before fine-tuning) with Step 10's
+`general_se_qa_dehedged_v2.jsonl`.
+
+- Pretrain rebuilt: `checkpoints/pretrain/general_expansion_v3/` is on disk. ☑
+- Per-tier eval and qualitative check on it. ☐
+- Fine-tune with the dehedged v2 data (`saga_se_qa.jsonl` and `open5e_qa.jsonl` undehedged). ☐
+- Full comparison against production and a log row, win or not. ☐
+
+### D2. Residual register drift ◐
+
+[known_bugs.md](known_bugs.md): partly fixed by Step 9's dehedging; D1 is the next attempt. A5's
+hedge and forum-voice rates measure it.
+
+### D3. Stat-block markdown leak ☐
+
+Raw `5etools_*` / `open5e_*` headings (`## Traits`) leaked into completions on the v3 pretrain.
+Check whether production shows it (A5); if so, a markup cleaner like
+`clean_stackexchange_markup.py` for the reference files.
+
+### D4. Derived adventures in training ☐
+
+`saga_derived/` sits outside `agents.json`'s `corpus_dirs`. Decide, then measure.
+
+### D5. More curated Q&A pairs ☐
+
+From [expansion_PLAN.md](expansion_PLAN.md)'s open decisions.
+
+### D6. Data manifest ☐
+
+Fine-tune and corpus files are gitignored and some are not reproducible from a clean clone
+(`saga_se_qa.jsonl`). A committed manifest (file, source script and arguments, line count,
+SHA-256) per training run, referenced by the baseline file (§3).
+
+### D7. Malformed UTF-8 glyph ⏸
+
+[known_bugs.md](known_bugs.md): the model sometimes predicts byte tokens that do not form valid
+UTF-8 (mostly multi-byte punctuation), and decoding substitutes U+FFFD. A calibration signal, not
+a decode bug; likely not code-fixable.
+
+## 8. Part E — Releases and repository
+
+### E1. One version source and clean tags ☐
+
+- One version in `pyproject.toml`, read at runtime (`grimoire_ai.__version__`); set to `3.0.0`
+  to match the last release.
+- Tags `vMAJOR.MINOR.PATCH` from now on (`V1.0` stays as history).
+- **Major:** checkpoint, tokenizer or `agents.json` incompatibility, a removed CLI flag or public
+  name. **Minor:** new opt-in features, a new production checkpoint. **Patch:** fixes.
+
+### E2. Conventional titles and changelog fragments ☐
+
+- `changes/<slug>.<kind>.md`, kinds `breaking`, `removed`, `changed`, `deprecated`, `added`,
+  `fixed`, plus `model` for a new production checkpoint (with its baseline file).
+- A changelog script `check` / `build <version>` assembling `CHANGELOG.md`; a test runs `check`.
+- CI checks the PR title and the fragment (titles `docs`, `refactor`, `test`, `ci`, `build`,
+  `chore`, `style` need none).
+- Releases as `chore(release): X.Y.Z`. First one: 3.1.0, covering what has landed since v3.0
+  (loop-guard fix, dehedged production checkpoint, scripts reorganization, kNN-LM modules, the
+  module splits).
+
+### E3. Archive the old plans ☐
+
+Move the superseded plan documents to `docs/history/`, delete
+[SESSION_HANDOFF.md](SESSION_HANDOFF.md) once D1 is recorded, fold
+[known_bugs.md](known_bugs.md) into this roadmap or keep it as the short bug list it is.
+
+### E4. `tools/` for cross-agent utilities ☐
+
+From [tools.md](tools.md). The changelog script (E2) lives there too.
+
+### E5. Windows test failures ☐
+
+About 49 local failures on Windows are temp files still open on delete (`PermissionError`), not
+regressions. Close the files, or add a Windows CI job once they pass.
+
+## 9. Order
+
+| Stage | Items | Why |
+|---|---|---|
+| 1 | E1, E2, this roadmap | Every later PR uses the workflow |
+| 2 | A1, A2, A6 | Nothing else can be judged without a baseline and a noise band |
+| 3 | C1c go/no-go, D1 | Already in flight (maintainer runs); their results are recorded in A1's format |
+| 4 | A3, A4, A5 | Better instruments before the next round of model changes |
+| 5 | C1d, C1e, D3, A7 | Grounding and data fixes, measured |
+| 6 | B1a–B1c, B2a, B2b | Cheap training knobs, one at a time |
+| 7 | C3, D4, D5, D6, E3–E5 | Scaling, data and hygiene |
+| 8 | B1d–B1f, B4, C4 | Larger bets, each behind a design note |
+
+Parked items (⏸) restart when their blocker clears.
+
+## 10. Shipped before this roadmap { #shipped-before-this-roadmap }
+
+Details in the linked documents.
+
+| Area | Shipped | Where |
+|---|---|---|
+| Foundation | BPE tokenizer, lexical retrieval, scraper, transformer and training pipeline, KV cache, instruction fine-tuning, conversation state, agent registry, SDPA / compile, semantic retrieval, retrieval router | [PLAN.md](PLAN.md) Phase 1 |
+| Expansion | int8 quantization, gradient checkpointing, eval harness, math tool, LoRA, agent routing, persistent RAG index, GGUF export | [PLAN.md](PLAN.md) Phase 2 |
+| Architecture | MLA, MTP, RETRO chunked cross-attention, grammar-constrained decoding, cross-encoder reranking, CRAG with corrective retry, curation, EntiGraph | [architecture_optimization.md](architecture_optimization.md) |
+| Inference speed | Items 1–9 (#189–#197) | [inference_optimization.md](inference_optimization.md) |
+| Training speed | Items 1, 2, 3 (opt-in), 5 | [speed_optimization.md](speed_optimization.md) |
+| Data | Gutenberg and Stack Exchange expansion, dedup, sample weighting, markup cleanup, stratified validation, `wotc-srd` re-scrapes, general-content expansion, dehedging | [expansion_PLAN.md](expansion_PLAN.md), [training_PLAN.md](training_PLAN.md) |
+| UI | Parameter auto-detection phases 1–6 | [PARAM_OPT.md](PARAM_OPT.md) |
+
+**Not planned:** bulk LLM rephrasing of the corpus (ground rule 8); depth-chained MTP; a
+web-search fallback for CRAG (local only); moving to `medium-85M` before the corpus supports its
+20:1 target.
+
+## 11. Done means
+
+An item is ☑ when:
+
+- code and tests are merged and CI is green;
+- for anything that can change output: a baseline file and a paired delta table against
+  production in the log row (ground rules 1–2), or the negative result recorded;
+- its design note, if any, is updated with what was actually built and its scope cuts;
+- a changelog fragment exists if users can see the change;
+- this roadmap's status and progress log are updated.
+
+## 12. Maintainer to-do
+
+- Run C1c's gate fit and record go/no-go.
+- Run D1's per-tier eval, fine-tune and comparison.
+
+## 13. Progress log { #progress-log }
+
+One row per PR, newest first.
+
+| Date | Branch | Items | What changed |
+|---|---|---|---|
+| 2026-12-19 | `docs/roadmap` | All | Roadmap created from PLAN.md, the topic plans, expansion_PLAN.md, training_PLAN.md, known_bugs.md and SESSION_HANDOFF.md. Parts A (measurement), B (model), C (retrieval), D (data), E (releases); ground rules, evaluation contract, order. Statuses as found: C1a–C1b done, C1c code done (#217) with the go/no-go run open, C2 done (already wired in the chat loader), D1 pretrain rebuilt with fine-tune and comparison open. Next: E1, E2. |
