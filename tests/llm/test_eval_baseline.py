@@ -1,0 +1,409 @@
+"""Pinned eval suite, baseline files and paired comparison (roadmap A1).
+
+Includes the synthetic half of A2's procedure check: with no true
+difference the paired intervals cover zero at about the nominal rate and
+the exact McNemar test rejects at most at about its level.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+import numpy as np
+import pytest
+import torch
+
+from grimoire_ai.llm.eval import baseline as bl
+from grimoire_ai.llm.eval.quiz import question_seed
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+QUIZ = [
+    {"user": "What does grappled do to speed?", "assistant": "Speed becomes 0.", "keywords": ["speed", "0"]},
+    {"user": "Proficiency bonus at level 5?", "assistant": "It is +3.", "keywords": ["+3"]},
+    {"user": "How many dice for a greatsword?", "assistant": "2d6 slashing.", "keywords": ["2d6"]},
+]
+QUERIES = [
+    {"query": "grapple speed", "keywords": ["speed"]},
+    {"query": "greatsword dice", "keywords": ["2d6"]},
+]
+
+
+def _fake_engine(answers: dict[str, str]):
+    """Engine whose answer depends on the question and, when sampling, on the RNG."""
+    def respond(question, gen_config=None):
+        base = answers.get(question, "no idea")
+        if gen_config is not None and gen_config.temperature > 0:
+            return base if torch.rand(1).item() < 0.7 else "no idea"
+        return base
+
+    corpus = MagicMock()
+    corpus.query.side_effect = lambda q, top_k=1: [
+        SimpleNamespace(excerpt="speed is 0 when grappled" if "grapple" in q else "nothing", score=0.5)
+    ]
+    return SimpleNamespace(respond=respond, corpus=corpus)
+
+
+GEN = {"max_new_tokens": 256, "temperature": 0.8, "top_k": 50, "top_p": 0.9,
+       "repetition_penalty": 1.3, "loop_guard_max_repeats": 3}
+
+
+def _baseline(name: str, greedy: list[bool], sampled: list[list[bool]], hits: list[bool],
+              f1: list[float] | None = None, version: int = 1) -> dict:
+    """Minimal baseline document with the given per-item outcomes."""
+    n = len(greedy)
+    f1 = f1 if f1 is not None else [0.2] * n
+    ids = [f"q{i:03d}" for i in range(n)]
+    return {
+        "schema_version": 1,
+        "name": name,
+        "suite": {"version": version, "quiz": {"sha256": "quiz"}, "queries_sha256": "q",
+                  "heldout_list_sha256": None, "seeds": list(range(len(sampled[0])))},
+        "agent": {"corpus_dirs": ["c/"], "crag": True},
+        "corpus": {"dirs": ["c/"], "files": 1, "manifest_sha256": "m"},
+        "runs": {
+            "quiz_greedy": {"items": [
+                {"id": ids[i], "pass": greedy[i], "keyword_recall": float(greedy[i]), "token_f1": f1[i]}
+                for i in range(n)]},
+            "quiz_sampled": {"items": [
+                {"id": ids[i], "pass": sampled[i], "keyword_recall": [float(x) for x in sampled[i]],
+                 "token_f1": [f1[i]] * len(sampled[i])}
+                for i in range(n)]},
+            "retrieval": {"items": [{"id": f"r{j}", "hit": h} for j, h in enumerate(hits)]},
+            "heldout_loss": None,
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# Identity, seeds, decoding settings
+# ---------------------------------------------------------------------------
+
+def test_item_key_is_stable_and_ignores_surrounding_whitespace():
+    assert bl.item_key("What is AC?") == bl.item_key("  What is AC?\n")
+    assert len(bl.item_key("x")) == 12
+    assert bl.item_key("a") != bl.item_key("b")
+
+
+def test_question_seeds_never_overlap_across_runs():
+    seeds = {question_seed(s, i) for s in range(20) for i in range(500)}
+    assert len(seeds) == 20 * 500
+
+
+def test_greedy_config_keeps_guards_and_removes_sampling():
+    cfg = bl.greedy_config(GEN)
+    assert (cfg.temperature, cfg.top_k, cfg.top_p) == (0.0, 1, 1.0)
+    assert cfg.max_new_tokens == bl.GREEDY_MAX_NEW_TOKENS
+    assert cfg.repetition_penalty == 1.3 and cfg.loop_guard_max_repeats == 3
+
+
+def test_sampled_config_is_the_agent_config():
+    cfg = bl.sampled_config(GEN)
+    assert (cfg.temperature, cfg.max_new_tokens, cfg.repetition_penalty) == (0.8, 256, 1.3)
+
+
+def test_repo_relative_paths():
+    assert bl.repo_relative(ROOT / "agents.json", ROOT) == "agents.json"
+    assert bl.repo_relative("elsewhere/x.pt", "/no/such/root") == "elsewhere/x.pt"
+
+
+# ---------------------------------------------------------------------------
+# Running the suite
+# ---------------------------------------------------------------------------
+
+def test_run_suite_records_every_item_per_seed():
+    engine = _fake_engine({QUIZ[0]["user"]: "speed becomes 0", QUIZ[2]["user"]: "2d6"})
+    runs = bl.run_suite(engine, QUIZ, QUERIES, GEN, seeds=[0, 1, 2])
+
+    greedy = runs["quiz_greedy"]["items"]
+    assert [it["id"] for it in greedy] == [bl.item_key(q["user"]) for q in QUIZ]
+    assert [it["pass"] for it in greedy] == [True, False, True]
+    assert runs["quiz_greedy"]["aggregate"]["pass_rate"] == round(2 / 3, 4)
+
+    sampled = runs["quiz_sampled"]["items"]
+    assert all(len(it["pass"]) == 3 and len(it["responses"]) == 3 for it in sampled)
+    assert len(runs["quiz_sampled"]["aggregate"]["pass_rate_per_seed"]) == 3
+    assert runs["quiz_sampled"]["aggregate"]["pass_rate_seed_sd"] is not None
+
+    assert [it["hit"] for it in runs["retrieval"]["items"]] == [True, False]
+    assert runs["heldout_loss"] is None
+
+
+def test_run_suite_sampled_results_are_reproducible():
+    engine = _fake_engine({q["user"]: q["assistant"] for q in QUIZ})
+    a = bl.run_suite(engine, QUIZ, QUERIES, GEN, seeds=[0, 1])
+    b = bl.run_suite(engine, QUIZ, QUERIES, GEN, seeds=[0, 1])
+    assert a["quiz_sampled"]["items"] == b["quiz_sampled"]["items"]
+
+
+def test_build_baseline_records_provenance(tmp_path):
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "a.txt").write_text("alpha", encoding="utf-8")
+    (corpus / "b.txt").write_text("beta", encoding="utf-8")
+    ckpt = tmp_path / "ckpt" / "step_0000010.pt"
+    ckpt.parent.mkdir()
+    torch.save({"step": 10, "config": {"d_model": 8}, "model": {}}, ckpt)
+    quiz = tmp_path / "quiz.jsonl"
+    quiz.write_text("\n".join(json.dumps(q) for q in QUIZ), encoding="utf-8")
+    reg_path = tmp_path / "agents.json"
+    reg_path.write_text(json.dumps({"saga": {
+        "display_name": "Saga", "checkpoint": "ckpt/step_0000010.pt", "vocab": "bpe.json",
+        "corpus_dirs": ["corpus/"], "gen_config": GEN, "crag": True,
+    }}), encoding="utf-8")
+
+    from grimoire_ai.agents.registry import AgentRegistry
+    registry = AgentRegistry(reg_path)
+    runs = bl.run_suite(_fake_engine({}), QUIZ, QUERIES, GEN, seeds=[0])
+    doc = bl.build_baseline(
+        name="cand", runs=runs, registry=registry, agent_key="saga", checkpoint_path=ckpt,
+        quiz_path=quiz, queries=QUERIES, seeds=[0], repo_root=tmp_path, device="cpu",
+        created="2026-12-19",
+    )
+    assert doc["schema_version"] == bl.SCHEMA_VERSION and doc["suite"]["version"] == bl.SUITE_VERSION
+    assert doc["checkpoint"]["path"] == "ckpt/step_0000010.pt"
+    assert doc["checkpoint"]["sha256"] == bl.sha256_file(ckpt)
+    assert doc["checkpoint"]["step"] == 10 and doc["checkpoint"]["provenance"] is None
+    assert doc["suite"]["quiz"] == {"path": "quiz.jsonl", "sha256": bl.sha256_file(quiz), "items": 3}
+    assert doc["corpus"]["files"] == 2 and len(doc["corpus"]["manifest_sha256"]) == 64
+    assert doc["agent"]["crag"] is True and doc["agent"]["gen_config"] == GEN
+    assert "checkpoint" not in doc["agent"]
+
+    out = tmp_path / "evals" / "cand.json"
+    bl.write_baseline(out, doc)
+    assert bl.load_baseline(out) == doc
+    sha = doc["checkpoint"]["sha256"]
+    assert bl.find_baselines_for_checkpoint(out.parent, sha) == [out]
+    assert bl.find_baselines_for_checkpoint(out.parent, "0" * 64) == []
+    aa = out.parent / "cand-aa.json"
+    bl.write_baseline(aa, doc)
+    assert bl.find_baselines_for_checkpoint(out.parent, sha, exclude=[aa]) == [out]
+    assert len(bl.find_baselines_for_checkpoint(out.parent, sha)) == 2
+
+
+def test_corpus_manifest_changes_with_content(tmp_path):
+    f = tmp_path / "a.txt"
+    f.write_text("one", encoding="utf-8")
+    before = bl.corpus_manifest([f], tmp_path)
+    f.write_text("two", encoding="utf-8")
+    assert bl.corpus_manifest([f], tmp_path)["manifest_sha256"] != before["manifest_sha256"]
+
+
+# ---------------------------------------------------------------------------
+# Registry hooks used by the suite
+# ---------------------------------------------------------------------------
+
+def test_build_engine_checkpoint_override(tmp_path):
+    from grimoire_ai.agents.registry import AgentRegistry
+
+    (tmp_path / "prod.pt").write_text("x")
+    (tmp_path / "cand.pt").write_text("x")
+    reg_path = tmp_path / "agents.json"
+    reg_path.write_text(json.dumps({"saga": {
+        "display_name": "Saga", "checkpoint": "prod.pt", "vocab": "bpe.json",
+    }}), encoding="utf-8")
+    reg = AgentRegistry(reg_path)
+    with patch("grimoire_ai.llm.inference.engine.InferenceEngine") as engine_cls:
+        reg.build_engine("saga", checkpoint=tmp_path / "cand.pt")
+        assert Path(engine_cls.call_args.kwargs["checkpoint_path"]).name == "cand.pt"
+        reg.build_engine("saga")
+        assert Path(engine_cls.call_args.kwargs["checkpoint_path"]).name == "prod.pt"
+
+
+def test_corpus_files_lists_agent_corpus(tmp_path):
+    from grimoire_ai.agents.registry import AgentRegistry
+
+    (tmp_path / "c").mkdir()
+    for n in ("b.txt", "a.txt", "skip.md"):
+        (tmp_path / "c" / n).write_text("x", encoding="utf-8")
+    reg_path = tmp_path / "agents.json"
+    reg_path.write_text(json.dumps({"saga": {
+        "display_name": "Saga", "checkpoint": "p.pt", "vocab": "v.json", "corpus_dirs": ["c/", "c/"],
+    }}), encoding="utf-8")
+    assert [p.name for p in AgentRegistry(reg_path).corpus_files("saga")] == ["a.txt", "b.txt"]
+
+
+# ---------------------------------------------------------------------------
+# Statistics
+# ---------------------------------------------------------------------------
+
+def test_mcnemar_exact_known_values():
+    assert bl.mcnemar_exact(0, 0) == 1.0
+    assert bl.mcnemar_exact(10, 0) == pytest.approx(2 / 1024)
+    assert bl.mcnemar_exact(5, 5) == 1.0
+    # 2 * P(X <= 1), X ~ Binomial(8, 1/2) = 2 * 9/256
+    assert bl.mcnemar_exact(1, 7) == pytest.approx(18 / 256)
+
+
+def test_holm_step_down():
+    assert bl.holm([0.01, 0.04, 0.03]) == [True, False, False]
+    assert bl.holm([0.01, 0.02, 0.03]) == [True, True, True]
+    assert bl.holm([0.2, 0.01]) == [False, True]
+
+
+def test_paired_bootstrap_edge_cases():
+    assert bl.paired_bootstrap([0.0] * 20, resamples=500) == (0.0, 0.0, 0.0, 1.0)
+    mean, low, high, p = bl.paired_bootstrap([0.1] * 20, resamples=500)
+    assert mean == pytest.approx(0.1) and low > 0 and p == 0.0
+    mean, *_ = bl.paired_bootstrap([1.0, 0.0], weights=[3, 1], resamples=10)
+    assert mean == pytest.approx(0.75)
+
+
+def test_procedure_check_null_coverage_and_mcnemar_level():
+    """A2 (synthetic): no true difference between two checkpoints.
+
+    Each item has its own difficulty; both checkpoints pass it independently
+    with the same probability. Over 400 simulated comparisons of 49 items,
+    the 95% interval should cover 0 about 95% of the time and the exact
+    McNemar test should reject at most about 5% of the time.
+    """
+    rng = np.random.default_rng(12345)
+    sims, n = 400, 49
+    covered = rejected = 0
+    for k in range(sims):
+        p_item = rng.beta(1.0, 3.0, size=n)
+        cand = rng.random(n) < p_item
+        ref = rng.random(n) < p_item
+        diffs = cand.astype(float) - ref.astype(float)
+        _, low, high, _ = bl.paired_bootstrap(diffs, resamples=2000, seed=k)
+        covered += low <= 0 <= high
+        b, c = int(np.sum(cand & ~ref)), int(np.sum(~cand & ref))
+        rejected += bl.mcnemar_exact(b, c) <= 0.05
+    assert 0.92 <= covered / sims <= 0.985
+    assert rejected / sims <= 0.07
+
+
+def test_procedure_check_detects_a_large_difference():
+    rng = np.random.default_rng(7)
+    sims, n, detected = 200, 49, 0
+    for k in range(sims):
+        p_item = rng.beta(1.0, 3.0, size=n)
+        ref = rng.random(n) < p_item
+        cand = rng.random(n) < np.minimum(p_item + 0.35, 1.0)
+        _, low, _, _ = bl.paired_bootstrap(cand.astype(float) - ref.astype(float), resamples=1000, seed=k)
+        detected += low > 0
+    assert detected / sims >= 0.8
+
+
+# ---------------------------------------------------------------------------
+# Comparison
+# ---------------------------------------------------------------------------
+
+def test_compare_identical_baselines_is_no_difference_and_no_ship():
+    ref = _baseline("prod", [True, False] * 10, [[True, False, True]] * 20, [True, False])
+    result = bl.compare(ref, ref, resamples=500)
+    assert all(m.verdict == "no difference" for m in result.metrics)
+    assert not result.win and not result.regression and not result.ship
+    retrieval = next(m for m in result.metrics if m.metric == "retrieval.hit_rate")
+    assert "unchanged by construction" in retrieval.note
+
+
+def test_compare_clear_win_ships():
+    n = 40
+    ref = _baseline("prod", [False] * n, [[False] * 5] * n, [True, False])
+    cand = _baseline("cand", [True] * 30 + [False] * 10, [[True] * 5] * 30 + [[False] * 5] * 10,
+                     [True, False])
+    result = bl.compare(cand, ref, resamples=1000)
+    by = {m.metric: m for m in result.metrics}
+    assert by["quiz_greedy.pass_rate"].extra == {"candidate_only": 30, "reference_only": 0}
+    assert by["quiz_sampled.pass_rate"].verdict == "better" and by["quiz_sampled.pass_rate"].holm_rejected
+    assert result.win and not result.regression and result.ship
+    md = result.to_markdown()
+    assert "| **quiz_sampled.pass_rate** |" in md and "**Ship.**" in md
+
+
+def test_compare_regression_blocks_ship():
+    n = 40
+    ref = _baseline("prod", [True] * n, [[True] * 5] * n, [True, False], f1=[0.2] * n)
+    cand = _baseline("cand", [True] * n, [[True] * 5] * n, [True, False], f1=[0.05] * n)
+    result = bl.compare(cand, ref, resamples=1000)
+    by = {m.metric: m for m in result.metrics}
+    assert by["quiz_sampled.token_f1"].verdict == "worse"
+    assert result.regression and not result.ship
+
+
+def test_compare_refuses_different_suites_and_items():
+    a = _baseline("a", [True, False], [[True, True]] * 2, [True])
+    with pytest.raises(ValueError, match="suite.version"):
+        bl.compare(a, _baseline("b", [True, False], [[True, True]] * 2, [True], version=2))
+    c = _baseline("c", [True, False, True], [[True, True]] * 3, [True])
+    with pytest.raises(ValueError, match="items of 'quiz_greedy' differ"):
+        bl.compare(a, c)
+
+
+def test_compare_allows_different_seed_lists():
+    a = _baseline("a", [True, False], [[True, True, False]] * 2, [True])
+    b = _baseline("b", [True, False], [[False, True]] * 2, [True])
+    assert bl.compare(a, b, resamples=200).metrics
+
+
+def test_heldout_loss_is_a_gate_only_when_both_are_held_out():
+    ref = _baseline("prod", [True] * 4, [[True]] * 4, [True])
+    cand = _baseline("cand", [True] * 4, [[True]] * 4, [True])
+    docs = lambda loss: [{"id": f"d{i}", "loss": loss, "tokens": 100} for i in range(5)]
+    ref["runs"]["heldout_loss"] = {"loss": 3.0, "documents": docs(3.0), "contamination": "unknown"}
+    cand["runs"]["heldout_loss"] = {"loss": 2.5, "documents": docs(2.5), "contamination": "held_out"}
+    m = next(m for m in bl.compare(cand, ref, resamples=200).metrics if m.metric == "heldout_loss")
+    assert not m.primary and "not a gate" in m.note and m.verdict == "better"
+    ref["runs"]["heldout_loss"]["contamination"] = "held_out"
+    m = next(m for m in bl.compare(cand, ref, resamples=200).metrics if m.metric == "heldout_loss")
+    assert m.primary
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+def _load_cli():
+    spec = importlib.util.spec_from_file_location("baseline_cli", ROOT / "scripts" / "eval" / "baseline.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_cli_parse_seeds():
+    cli = _load_cli()
+    assert cli.parse_seeds("0-9") == list(range(10))
+    assert cli.parse_seeds("10-12,20") == [10, 11, 12, 20]
+    with pytest.raises(Exception):
+        cli.parse_seeds("3,3")
+
+
+def test_cli_compare_prints_markdown(tmp_path, capsys):
+    cli = _load_cli()
+    ref = _baseline("prod", [True, False] * 5, [[True, False]] * 10, [True])
+    a, b = tmp_path / "a.json", tmp_path / "b.json"
+    a.write_text(json.dumps(ref), encoding="utf-8")
+    b.write_text(json.dumps(ref), encoding="utf-8")
+    assert cli.main(["compare", str(a), str(b), "--markdown", "--resamples", "200"]) == 0
+    assert "Do not ship" in capsys.readouterr().out
+
+
+def test_cli_compare_refuses_an_ambiguous_default_reference(tmp_path, capsys):
+    cli = _load_cli()
+    ckpt = tmp_path / "prod.pt"
+    ckpt.write_bytes(b"weights")
+    reg = tmp_path / "agents.json"
+    reg.write_text(json.dumps({"saga": {"display_name": "Saga", "checkpoint": "prod.pt",
+                                         "vocab": "v.json"}}), encoding="utf-8")
+    doc = _baseline("prod", [True, False], [[True, False]] * 2, [True])
+    doc["checkpoint"] = {"sha256": bl.sha256_file(ckpt)}
+    d = tmp_path / "baselines"
+    for name in ("prod", "prod-aa", "other-aa"):
+        bl.write_baseline(d / f"{name}.json", {**doc, "name": name})
+    args = ["--registry", str(reg), "compare", "--baselines-dir", str(d), "--resamples", "100"]
+    assert cli.main(args[:3] + [str(d / "prod-aa.json")] + args[3:]) == 1
+    assert "name the reference" in capsys.readouterr().out
+    (d / "other-aa.json").unlink()
+    assert cli.main(args[:3] + [str(d / "prod-aa.json")] + args[3:]) == 0
+    assert "ship: False" in capsys.readouterr().out

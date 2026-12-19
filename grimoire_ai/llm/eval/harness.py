@@ -104,8 +104,8 @@ def run_eval(
         quiz_top_p: Nucleus sampling cutoff for quiz generation. ``1.0``
             (default) matches the quiz's standalone greedy default.
         quiz_seed: RNG seed passed to ``eval_quiz`` (``eval_quiz`` resets it
-            per-question as ``seed + i``, mirroring
-            ``compare_checkpoints.py``). Irrelevant under the greedy default
+            per question with ``question_seed(seed, i)``, so different seeds
+            never share a stream). Irrelevant under the greedy default
             (no sampling occurs), but load-bearing once temperature/top_k/
             top_p enable real sampling -- an unseeded stochastic run isn't
             reproducible. Defaults to ``0``; pass a few different values
