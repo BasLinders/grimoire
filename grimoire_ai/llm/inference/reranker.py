@@ -58,7 +58,7 @@ def make_cross_encoder_score_fn(
             ``get_device_name()`` — CUDA, then MPS, then CPU, the same
             priority order ``grimoire_ai.llm.device.select_device`` uses.
             Pass the engine's own resolved ``.device`` explicitly (as
-            ``chat_app.py``'s wiring does) so the reranker never drifts from
+            ``ui/chat_parts/loading.py``'s wiring does) so the reranker never drifts from
             what the rest of the engine is running on — most importantly
             when a caller has *explicitly* pinned the engine to CPU (e.g.
             for int8 quantization, which is CPU-only), auto-detection here
