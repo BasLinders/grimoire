@@ -2,7 +2,7 @@
 
 A single aggregate validation loss can't distinguish "this run is worse"
 from "this run's validation set is a harder, more representative sample
-than the last one's" -- exactly the trap docs/expansion_PLAN.md already
+than the last one's" -- exactly the trap docs/history/expansion_PLAN.md already
 documented once (2026-07-07): comparing a stratified-validation run's
 loss directly against an older scattered-block or contiguous-tail run's
 loss is not apples to apples, since the held-out set's composition

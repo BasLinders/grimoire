@@ -16,9 +16,9 @@ decision not to add general-purpose NER tooling (see
 ``scripts/finetune/generate_open5e_entigraph.py``, which sources entities from
 Open5e's already-structured API data instead of general NER).
 
-Item #9 from docs/architecture_optimization.md (curation half; the
+Item #9 from docs/history/architecture_optimization.md (curation half; the
 "synthetic augmentation via rephrasing" sub-bullet of that item is
-explicitly out of scope -- see docs/expansion_PLAN.md's reasoning against
+explicitly out of scope -- see docs/history/expansion_PLAN.md's reasoning against
 bulk LLM-generated content).
 """
 

@@ -54,7 +54,7 @@ def compile_forward_model(model: torch.nn.Module, device: str, compile_mode: Opt
     kernels (operator fusion, reduced memory traffic).  Falls back
     silently on CPU or if compilation is unavailable.
 
-    compile_mode (docs/speed_optimization.md item #3): None (default)
+    compile_mode (docs/history/speed_optimization.md item #3): None (default)
     uses torch.compile's default mode -- fast to warm up, the right
     choice for short runs (fine-tuning, a few hundred steps) where
     extra warmup cost may not be recouped. "max-autotune" spends much

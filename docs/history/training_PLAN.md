@@ -391,7 +391,7 @@ effective exposure (D&D-adjacent `1.75→1.5`, general-unrelated `1.25`
 unchanged), then more decisively to `~75.4%` (D&D-adjacent `1.5→1.0`,
 general-unrelated `1.25→0.75`, narrative bulk `0.5→0.75`, D&D reference
 `1.25→1.5`). Retrained (15,259 steps, same Chinchilla-derived step count
-as `v1`/`v2` — see `docs/PARAM_OPT.md`, `total_steps` depends on model
+as `v1`/`v2` — see `docs/history/PARAM_OPT.md`, `total_steps` depends on model
 size, not corpus size).
 
 **Pretrain-only qualitative check on `v3`**: a real, clean win — the

@@ -7,7 +7,7 @@ windows are always fixed-length (no padding path exercised in practice —
 see ``TokenizedDataset``'s own docstring), so there is nothing to gain from
 touching it. This wrapper only exists for the opt-in RETRO training path
 (``TransformerConfig.retro_layers`` — see
-``docs/architecture_optimization.md`` item #3); every other caller of
+``docs/history/architecture_optimization.md`` item #3); every other caller of
 ``TokenizedDataset`` is completely unaffected by this module's existence.
 """
 

@@ -43,7 +43,7 @@ def _suggest_preset_from_corpus(corpus_path: str, pt_batch: int, pt_accum: int):
     """Suggest a model size preset and Chinchilla-optimal step count from a corpus binary.
 
     Reads the token count from the binary's file size (int32 = 4 bytes each),
-    then applies the thresholds from PARAM_OPT.md Phase 5:
+    then applies the thresholds from docs/history/PARAM_OPT.md Phase 5:
       < 100 M tokens  → small-25M
       100 M–500 M     → medium-85M
       > 500 M         → large-250M
@@ -120,7 +120,7 @@ _FT_EPOCHS_DEFAULT = 6
 
 # LoRA only updates the adapter's ~0.5% of parameters with the base frozen,
 # so it carries much less overfitting risk than full fine-tuning — that's
-# the whole point of the design (see docs/PLAN.md). A 111-example LoRA run
+# the whole point of the design (see docs/history/PLAN.md). A 111-example LoRA run
 # at the full-fine-tune tiers (4 epochs, 28 steps) showed flat, noisy loss
 # with no learning trend, i.e. underfitting, not overfitting. LoRA gets
 # roughly double the epochs of the full fine-tune tiers.

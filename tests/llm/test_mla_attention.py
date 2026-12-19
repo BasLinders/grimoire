@@ -18,7 +18,7 @@ directly rather than calling them (see ``mla_attention.py``'s
 ``_effective_weight``). GGUF export does not yet support MLA and still
 fails with a clear error instead of silently doing the wrong thing.
 
-See docs/architecture_optimization.md item #1.
+See docs/history/architecture_optimization.md item #1.
 """
 
 import tempfile

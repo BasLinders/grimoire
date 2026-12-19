@@ -2,7 +2,7 @@
 
 Companion to ``TransformerConfig.retro_layers`` / ``GrimoireTransformer.forward``'s
 ``neighbor_ids`` parameter (see ``chunked_cross_attention.py`` and item #3 in
-docs/architecture_optimization.md). Precomputes, for each ``TokenizedDataset``
+docs/history/architecture_optimization.md). Precomputes, for each ``TokenizedDataset``
 training window, the token ids of its top-``n_neighbors`` nearest-neighbor
 passages from a ``SemanticRetriever`` index built over the same corpus — so
 ``Trainer`` never needs a live embedding+search call during training (which

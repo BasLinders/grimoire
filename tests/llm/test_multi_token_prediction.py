@@ -1,4 +1,4 @@
-"""Tests for Multi-Token Prediction (docs/architecture_optimization.md item #2).
+"""Tests for Multi-Token Prediction (docs/history/architecture_optimization.md item #2).
 
 Three layers, mirroring the coverage style used for MLA and constrained
 decoding:

@@ -84,7 +84,7 @@ def run_pretrain(
 
     ``attention_type`` selects between ``GroupedQueryAttention`` ("gqa",
     default) and the experimental ``MultiHeadLatentAttention`` ("mla") —
-    see ``docs/architecture_optimization.md`` item #1. ``mla_kv_latent_dim``
+    see ``docs/history/architecture_optimization.md`` item #1. ``mla_kv_latent_dim``
     and ``mla_rope_head_dim`` only apply when ``attention_type="mla"``;
     ``0`` means "let the module pick its own default" (``2 * head_dim`` and
     ``head_dim // 2`` respectively), matching this UI's existing "0 = auto"
@@ -350,7 +350,7 @@ def build_pretrain_tab(app: gr.Blocks, dp: dict, ckpts_pretrain: list[str]) -> N
                      "steps at one fixed shape, but the actual crossover point "
                      "depends on your GPU. Not switched by default: A/B it against "
                      "'default' on your own hardware first (see "
-                     "docs/speed_optimization.md item #3).",
+                     "docs/history/speed_optimization.md item #3).",
             )
 
         # ---- Model architecture -------------------------------------
@@ -385,7 +385,7 @@ def build_pretrain_tab(app: gr.Blocks, dp: dict, ckpts_pretrain: list[str]) -> N
                 label="Attention type",
                 info="gqa: shipped default, used by every existing checkpoint. "
                      "mla (Multi-Head Latent Attention, experimental — "
-                     "docs/architecture_optimization.md item #1): compresses "
+                     "docs/history/architecture_optimization.md item #1): compresses "
                      "K/V into a shared low-rank latent instead of per-head "
                      "caching, aiming for a smaller KV cache. Not yet "
                      "validated by a real training run — compare against a "

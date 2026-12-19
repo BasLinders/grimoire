@@ -2,7 +2,7 @@
 
 87 official sourcebook/adventure files in data/corpus/saga/ (Monster
 Manual, PHB/DMG, Curse of Strahd, Storm King's Thunder, etc. -- see
-docs/expansion_PLAN.md's corpus categorization) have no consistent
+docs/history/expansion_PLAN.md's corpus categorization) have no consistent
 filename prefix ("Monster Manual (2025).txt", "Curse of Strahd.txt", ...).
 `grimoire-preprocess --weight-pattern GLOB:WEIGHT` matches against
 filename only, so these files are untargetable by any specific glob and

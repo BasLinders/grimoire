@@ -1,6 +1,6 @@
 """Tests for the Pre-train tab's attention-type / MLA field wiring.
 
-MLA (docs/architecture_optimization.md item #1) is exposed as a "gqa"/"mla"
+MLA (docs/history/architecture_optimization.md item #1) is exposed as a "gqa"/"mla"
 dropdown in the Model architecture accordion, with two MLA-only dimension
 fields shown only when "mla" is selected. These tests cover the two pure
 helpers behind that wiring; the actual training launch (``run_pretrain``) is

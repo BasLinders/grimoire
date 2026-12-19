@@ -1,5 +1,5 @@
 """Tests for CRAG-style per-passage corrective retrieval
-(docs/architecture_optimization.md item #8, CRAG half only).
+(docs/history/architecture_optimization.md item #8, CRAG half only).
 
 Gate criteria:
 - "Correct" (score >= upper) and "Ambiguous" (lower <= score < upper)

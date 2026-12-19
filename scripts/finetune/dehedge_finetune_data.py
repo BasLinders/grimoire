@@ -1,7 +1,7 @@
 """Strip common forum-answer hedge openers from fine-tune JSONL "assistant" fields.
 
 Every "same-content-different-wording" Stack Exchange source in this
-project's fine-tune mix (see docs/training_PLAN.md's Step 8) inherits the
+project's fine-tune mix (see docs/history/training_PLAN.md's Step 8) inherits the
 *format* of a forum answer, not just its topic -- and that format survives
 fine-tuning regardless of what the pretrain corpus emphasized (see
 docs/known_bugs.md's register-drift entry). A large, recurring share of

@@ -1,5 +1,5 @@
 """Tests for heuristic document-quality filtering
-(docs/architecture_optimization.md item #9, curation half).
+(docs/history/architecture_optimization.md item #9, curation half).
 
 Gate criteria:
 - Normal, coherent prose passes every rule.
@@ -74,7 +74,7 @@ def test_keeps_structured_entries_with_many_short_header_lines() -> None:
     prose. short_line_ratio must be measured by character volume, not raw
     line count, or this legitimate content gets dropped -- caught by
     empirically running the quality filter against the real corpus
-    (docs/architecture_optimization.md item #9 PR review)."""
+    (docs/history/architecture_optimization.md item #9 PR review)."""
     entry = (
         "# Acrobatics\n"
         "Category: skill\n\n"

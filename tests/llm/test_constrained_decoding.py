@@ -1,4 +1,4 @@
-"""Tests for decode-time constrained generation (docs/architecture_optimization.md item #5).
+"""Tests for decode-time constrained generation (docs/history/architecture_optimization.md item #5).
 
 Three layers, each tested independently:
 - ``RepetitionLoopGuard``: pure token-id logic, no model or tokenizer needed.
@@ -407,7 +407,7 @@ def test_stat_block_constraint_incremental_text_matches_decode_each_step() -> No
     """_text_so_far's incrementally-cached result must match a fresh
     tokenizer.decode(generated) at every step of a growing generation, not
     just on the first call -- this is the property the cache in
-    docs/inference_optimization.md item #6 has to preserve relative to the
+    docs/history/inference_optimization.md item #6 has to preserve relative to the
     old call-decode()-fresh-every-step implementation."""
     tokenizer = _build_fake_tokenizer()
     constraint = StatBlockConstraint(tokenizer)

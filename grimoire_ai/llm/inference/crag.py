@@ -9,7 +9,7 @@ gate open, and a batch of uniformly-mediocre passages that alone wouldn't
 trip the top-1 gate can still be filtered down to just the genuinely
 relevant subset instead of injecting all of them.
 
-Item #8 from docs/architecture_optimization.md (CRAG half only -- Self-RAG,
+Item #8 from docs/history/architecture_optimization.md (CRAG half only -- Self-RAG,
 the other half of that item, needs dedicated fine-tune data with
 reflection-token annotations and is out of scope here).
 

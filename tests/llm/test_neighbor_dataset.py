@@ -1,7 +1,7 @@
 """Tests for the RETRO training-data pipeline: NeighborAugmentedDataset,
 collate_with_neighbors, and Trainer's neighbor_ids wiring.
 
-Completes item #3 from docs/architecture_optimization.md (see
+Completes item #3 from docs/history/architecture_optimization.md (see
 tests/llm/test_chunked_cross_attention.py for the model/attention side):
 this is the "feed real retrieved neighbors into a real training step" half.
 scripts/retrieval/build_retrieval_neighbors.py (the offline precomputation script) is

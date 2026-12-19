@@ -37,8 +37,8 @@ grimoire/
 │   └── ui/                 # Two Gradio apps: training/eval (Preprocess/Pre-train/Fine-tune/Scale/Evaluate/Ingest/Corpus) + chat
 ├── agents.json             # Named agent configurations (checkpoint, vocab, corpus, gen defaults)
 ├── scripts/                # Organized by pipeline stage — see scripts/README.md
-│   ├── scrape/             # Per-source corpus scrapers: Wikipedia, Wikibooks, arXiv,
-│   │                        #   Gutenberg (+ catalog-based bulk variant), D&D Wiki, GitHub
+│   ├── scrape/             # Per-source corpus scrapers: Wikipedia, Wikibooks,
+│   │                        #   Gutenberg (+ catalog-based bulk variant), GitHub
 │   │                        #   D&D repos, Fandom wikis, Open5e, 5etools, Internet Archive
 │   │                        #   Dragon/Dungeon magazines, Stack Exchange RPG
 │   ├── corpus/             # dedup_corpus.py, clean_stackexchange_markup.py,
@@ -94,7 +94,7 @@ Both halves run the same model, in the same learned representation space. There 
 | Component | Role | Status |
 |---|---|---|
 | **BPE Tokenizer** | Byte-level Byte-Pair Encoding; default vocab 16 384; lossless round-trip for any Unicode; opt-in `extend()` grows an existing vocabulary with new merges while preserving every existing token id, so old checkpoints stay loadable | ✓ done |
-| **Corpus Scrapers** | `ingest()` dispatcher (web / PDF / DOCX / Markdown / OCR); dedicated scrapers for Wikipedia, Wikibooks, arXiv abstracts, Gutenberg (curated lists, plus a catalog-CSV-based bulk variant that filters Gutenberg's official bulk feed locally rather than scraping search pages), D&D Wiki, GitHub D&D repos, Fandom wikis, Open5e, 5etools, Internet Archive Dragon/Dungeon magazines, and Stack Exchange RPG (official data dump, not live scraping) | ✓ done |
+| **Corpus Scrapers** | `ingest()` dispatcher (web / PDF / DOCX / Markdown / OCR); dedicated scrapers for Wikipedia, Wikibooks, Gutenberg (curated lists, plus a catalog-CSV-based bulk variant that filters Gutenberg's official bulk feed locally rather than scraping search pages), GitHub D&D repos, Fandom wikis, Open5e, 5etools, Internet Archive Dragon/Dungeon magazines, and Stack Exchange RPG (official data dump, not live scraping) | ✓ done |
 | **Near-Duplicate Dedup** | MinHash + LSH near-duplicate removal; word 5-gram shingling, SHA-1 hashing, union-find clustering, longest-kept policy | ✓ done |
 | **Source-Based Sample Weighting** | `--weight-pattern GLOB:WEIGHT` on `grimoire-preprocess` tags documents by filename glob; `scripts/finetune/build_source_weights.py` (or the Pre-train tab's "Build sample weights from tags" button) turns those into a per-window `sample_weights.npy` consumed by `Trainer`'s `WeightedRandomSampler` — upweight domain-specific content, downweight bulk filler, without touching `corpus.bin` itself | ✓ done |
 | **Heuristic Quality Filter** | `grimoire_ai/llm/data/quality_filter.py` — dependency-free, Gopher/C4-style document screening (char/word minimums, alpha ratio, symbol-junk ratio, mean word length, short-line ratio for nav-menu detection, 3-gram repetition); opt-in `--quality-filter` on `grimoire-preprocess` with an optional report | ✓ done |
@@ -124,7 +124,7 @@ Both halves run the same model, in the same learned representation space. There 
 | **Chat UI** | Separate Gradio app: scrolling `gr.Chatbot` transcript, pinned input, agent selector or manual checkpoint loading, int8 toggle, adaptive temperature, retrieval controls (including reranker + CRAG threshold sliders, repetition-loop guard), math tool, dataset builder for saving exchanges as fine-tune pairs | ✓ done |
 | **Agent Registry** | `AgentRegistry` reads `agents.json`; `build_engine(key, quantize=)` returns a ready `InferenceEngine` with corpus (and, where configured, CRAG filtering) auto-loaded | ✓ done |
 | **Agent Routing** | `AgentRouter` scores each query against every registered agent's corpus and dispatches automatically when the top score clears a threshold; `MultiAgentEngine` hot-swaps the active LoRA adapter and corpus per turn (sub-second vs. minutes for a full model reload) behind one shared `InferenceEngine` | ✓ done |
-| **Saga Corpus** | `scripts/corpus/build_saga_corpus.py` builds a minimal SRD + math-reference seed; the corpus actually in use has grown far beyond that seed via the scrapers above (Gutenberg, Stack Exchange RPG, Forgotten Realms wiki, official rulebooks/adventures, Wikipedia/Wikibooks) plus MinHash dedup and source-based weighting — see [docs/expansion_PLAN.md](docs/expansion_PLAN.md) for current scale and composition | ✓ done |
+| **Saga Corpus** | `scripts/corpus/build_saga_corpus.py` builds a minimal SRD + math-reference seed; the corpus actually in use has grown far beyond that seed via the scrapers above (Gutenberg, Stack Exchange RPG, Forgotten Realms wiki, official rulebooks/adventures, Wikipedia/Wikibooks) plus MinHash dedup and source-based weighting — see [docs/history/expansion_PLAN.md](docs/history/expansion_PLAN.md) for current scale and composition | ✓ done |
 | **Saga Fine-tune Dataset** | Multiple JSONL sets in `scripts/finetune/data/` (D&D rules/math Q&A, math-tool-call examples, general conversation) plus `scripts/finetune/build_finetune_data_from_qa.py` to derive fine-tune examples from the cleaned Q&A corpus data; the production checkpoint in `agents.json` is fine-tuned on the latter, not the seed dataset alone | ✓ done |
 | **Integration Tests** | End-to-end: BPE train → corpus build → model pretrain → checkpoint → engine load → multi-turn `chat()` | ✓ done |
 
@@ -210,7 +210,7 @@ python scripts/train/finetune_saga.py \
 python -m grimoire_ai.ui.chat_app
 ```
 
-**Reproducing the full production corpus** is a larger, ongoing effort — see [docs/expansion_PLAN.md](docs/expansion_PLAN.md) for the current source list, scale, dedup process, source-weighting scheme, and open decisions. In short: run the `scrape_*.py` scripts for whichever sources you want, `dedup_corpus.py` to catch near-duplicates, tag categories with `--weight-pattern` during `grimoire-preprocess`, and build fine-tune data with `scripts/finetune/build_finetune_data_from_qa.py` rather than the minimal `saga_v1.jsonl` alone.
+**Reproducing the full production corpus** is a larger, ongoing effort — see [docs/history/expansion_PLAN.md](docs/history/expansion_PLAN.md) for the current source list, scale, dedup process, source-weighting scheme, and open decisions. In short: run the `scrape_*.py` scripts for whichever sources you want, `dedup_corpus.py` to catch near-duplicates, tag categories with `--weight-pattern` during `grimoire-preprocess`, and build fine-tune data with `scripts/finetune/build_finetune_data_from_qa.py` rather than the minimal `saga_v1.jsonl` alone.
 
 ## Usage
 
