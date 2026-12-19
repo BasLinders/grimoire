@@ -53,6 +53,18 @@ if TYPE_CHECKING:
 
 _TOKEN_RE = re.compile(r"[+-]?\d+(?:[./]\d+)?|[a-z]+(?:'[a-z]+)*")
 
+# Seed of question ``i`` in a run with seed ``s`` is ``s * SEED_STRIDE + i``:
+# with ``seed + i`` the runs with seeds 0 and 1 shared every stream but one
+# (seed 1 / question 0 == seed 0 / question 1). A prime stride far above any
+# quiz length keeps every (seed, question) stream distinct.
+SEED_STRIDE = 1_000_003
+
+
+def question_seed(seed: int, index: int) -> int:
+    """RNG seed for question *index* of a quiz run with seed *seed*."""
+    return seed * SEED_STRIDE + index
+
+
 # Cap how long a window we'll search, so an unusually long generation (a
 # quiz gen_config override with a high max_new_tokens) can't blow up the
 # O(P^2) window search. The default quiz cap is 128 tokens, well under this.
@@ -212,8 +224,8 @@ def eval_quiz(
             results accumulated so far rather than running to completion.
             Checked between questions — generation for the current question
             still runs to completion since it's a single blocking call.
-        seed: When set, reset the RNG to ``seed + i`` before question ``i``
-            (mirroring ``scripts/train/compare_checkpoints.py``'s per-prompt reset).
+        seed: When set, reset the RNG to ``question_seed(seed, i)`` before
+            question ``i``, so runs with different seeds never share a stream.
             Irrelevant under the default greedy config (no sampling occurs),
             but required for a reproducible result once ``gen_config`` uses
             ``temperature > 0`` -- an unseeded stochastic quiz run produced a
@@ -263,7 +275,7 @@ def eval_quiz(
 
         if seed is not None:
             import torch
-            torch.manual_seed(seed + i)
+            torch.manual_seed(question_seed(seed, i))
         response = engine.respond(question, gen_config=gen_config)
 
         kw_recall = _keyword_recall(response, keywords)

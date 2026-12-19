@@ -130,7 +130,7 @@ class AgentRegistry:
                 return agent
         raise KeyError(f"No agent with display name '{display_name}'.")
 
-    def build_engine(self, key: str, quantize: bool = False):
+    def build_engine(self, key: str, quantize: bool = False, checkpoint: str | Path | None = None):
         """Instantiate and return an ``InferenceEngine`` for *key*.
 
         Loads the corpus from all ``corpus_dirs`` if present.  Paths are
@@ -142,6 +142,11 @@ class AgentRegistry:
         Args:
             key: Agent key in the registry.
             quantize: Apply dynamic int8 quantization after loading.
+            checkpoint: Use this checkpoint instead of the agent's own, with
+                everything else (corpus, CRAG, generation config, LoRA) as
+                configured -- how a candidate is evaluated as the agent it
+                would replace. Resolved like the registry's own paths when
+                relative.
 
         Returns:
             ``InferenceEngine`` ready for inference.
@@ -151,7 +156,7 @@ class AgentRegistry:
 
         cfg = self.get(key)
 
-        ckpt_path = self._resolve(cfg.checkpoint)
+        ckpt_path = self._resolve(str(checkpoint) if checkpoint is not None else cfg.checkpoint)
         if not ckpt_path.is_file():
             raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
 
@@ -279,12 +284,11 @@ class AgentRegistry:
             default_key=self.default_key,
         )
 
-    def _scan_corpus_dirs(self, corpus_dirs: list[str]) -> "Optional[GrimoireCorpus]":
-        """Collect .txt files from *corpus_dirs* and return a cached GrimoireCorpus.
+    def corpus_files(self, key: str) -> list[Path]:
+        """The ``.txt`` files that make up agent *key*'s corpus, in load order."""
+        return self._corpus_txt_files(self.get(key).corpus_dirs)
 
-        Returns ``None`` when no ``.txt`` files are found in any of the listed
-        directories so callers can distinguish "no corpus" from an empty one.
-        """
+    def _corpus_txt_files(self, corpus_dirs: list[str]) -> list[Path]:
         txt_files: list[Path] = []
         for corpus_dir in corpus_dirs:
             p = self._resolve(corpus_dir)
@@ -292,7 +296,15 @@ class AgentRegistry:
                 txt_files.extend(sorted(p.glob("*.txt")))
         # Deduplicate (same path listed twice via different corpus_dir entries)
         # to prevent double-counting documents in the Jaccard scorer.
-        txt_files = list(dict.fromkeys(txt_files))
+        return list(dict.fromkeys(txt_files))
+
+    def _scan_corpus_dirs(self, corpus_dirs: list[str]) -> "Optional[GrimoireCorpus]":
+        """Collect .txt files from *corpus_dirs* and return a cached GrimoireCorpus.
+
+        Returns ``None`` when no ``.txt`` files are found in any of the listed
+        directories so callers can distinguish "no corpus" from an empty one.
+        """
+        txt_files = self._corpus_txt_files(corpus_dirs)
         if not txt_files:
             return None
         cache_path = txt_files[0].parent / ".cache" / "lexical.pkl"
