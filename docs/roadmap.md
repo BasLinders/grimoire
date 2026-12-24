@@ -136,6 +136,9 @@ Per [eval_baseline.md](eval_baseline.md) §7:
 - Gold sources enable a retrieval-hit metric on the quiz itself (the dropped `eval_factual.py`
   idea from [KNN_LM.md](KNN_LM.md)).
 - Stays a test set (ground rule 3); a separate dev split for fitting.
+- From [hallucination_plan.md](hallucination_plan.md): store the gold *passage*, not only the
+  file, and add about 15% unanswerable in-domain items whose right answer is an abstention.
+  Stopgap dev set: 200–300 held-out `open5e_qa` examples.
 
 ### A4. Retrieval eval on the model's own embeddings ☐
 
@@ -162,6 +165,14 @@ Per [eval_baseline.md](eval_baseline.md) §7:
 `evaluate()` drops the neighbour context for RETRO models, so their `val_loss` understates what
 they do (known limitation of [architecture_optimization.md](history/architecture_optimization.md) #3).
 
+### A8. Hallucination metrics in the baseline suite ☐ ✎
+
+Design: [hallucination_plan.md](hallucination_plan.md) Part 1. Supported-token rate,
+number/dice precision, fabricated-citation rate, abstention scored as correct-answer /
+correct-abstain / wrong-answer / wrong-abstain (headline: wrong-answer rate), each broken down by
+answer length. Plus the oracle-context diagnostic (`no_ctx` / `retrieved` / `oracle`), which
+decides whether retrieval (Part C) or the reader (Part D) goes first.
+
 ## 5. Part B — Model and training
 
 ### B1. Training-recipe bundle ☐ ✎
@@ -173,7 +184,8 @@ off by default, measured on `small-25M` against a same-steps control run.
 - **B1b.** WSD learning-rate schedule. ☐
 - **B1c.** QK-norm. ☐
 - **B1d.** Value residuals and per-head gating. ☐
-- **B1e.** Muon / NorMuon optimizer. ☐
+- **B1e.** Muon / NorMuon optimizer. ☐ USTM-1 reports 0.061 lower validation loss than AdamW
+  at 155K parameters ([hallucination_plan.md](hallucination_plan.md) Part 6); run before B1d.
 - **B1f.** μP, transfer from `small-25M` to `medium-85M`. ☐
 
 ### B2. Training throughput ☐
@@ -211,7 +223,10 @@ Design: [KNN_LM.md](KNN_LM.md).
   and key/query alignment.
 - **C1d.** `evaluate.py` ablation: plain / +kNN / +BoN / +both, with `copy_ratio`. ☐
 - **C1e.** Best-of-N with the grounding score. ☐ (stands on its own whatever C1c finds)
-- **C1f.** Preference tuning (DPO on a LoRA adapter). ⏸ Until C1d shows kNN or BoN helps.
+- **C1f.** Preference tuning (DPO on a LoRA adapter). ⏸ Until C1d shows kNN or BoN helps, and
+  after D8. Restart conditions from USTM-1's SimPO collapse in
+  [hallucination_plan.md](hallucination_plan.md) (≥5,000 pairs, KL/NLL weight ≥ 0.5, about 10×
+  lower LR, a check for collapse).
 
 ### C2. Semantic and LoRA retrieval in the live chat UI ☑
 
@@ -233,6 +248,21 @@ as the bottleneck.
 ### C5. Self-RAG ⏸
 
 Needs reflection-token fine-tune data.
+
+### C6. BM25 instead of Jaccard ☐
+
+Production's Saga retrieval is Jaccard on stemmed 4-grams, which ignores term rarity and favours
+short passages. BM25 with stemming kept; CRAG thresholds recalibrated. Measured by recall@1/@5
+and MRR on A3's gold passages. Then hybrid BM25 + own-embedding retrieval with reciprocal-rank
+fusion and the reranker (A4). Design: [hallucination_plan.md](hallucination_plan.md) Part 2.
+
+### C7. Abstain instead of free-generating ☐
+
+When the router judges a query in-domain but retrieval (after CRAG and corrective retry) finds
+nothing above the lower threshold, return a fixed abstention string instead of generating from
+the weights. Off-domain chat keeps the pure-chat path. Threshold tuned on the dev set. Together
+with the decoding ablation (temperature, repetition penalty, top-k/top-p). Design:
+[hallucination_plan.md](hallucination_plan.md) Part 3.
 
 ## 7. Part D — Corpus and fine-tune data
 
@@ -277,6 +307,19 @@ SHA-256) per training run, referenced by the baseline file (§3).
 [known_bugs.md](known_bugs.md): the model sometimes predicts byte tokens that do not form valid
 UTF-8 (mostly multi-byte punctuation), and decoding substitutes U+FFFD. A calibration signal, not
 a decode bug; likely not code-fixable.
+
+### D8. Retrieval-shaped fine-tune data (RAFT-style) ☐ ✎
+
+Fine-tune contexts that look like inference: the gold passage among 1–2 retrieved distractors,
+15–20% distractor-only examples with C7's abstention as target, short extractive targets for
+fact questions. Template- and corpus-derived (ground rule 8). Design:
+[hallucination_plan.md](hallucination_plan.md) Part 4.
+
+### D9. Citation validator for fine-tune targets ☐
+
+Page references ("PHB p. 268"), "(emphasis mine)" and similar framings in `assistant` targets
+that aren't in the example's context are stripped by `dehedge_finetune_data.py`, then checked
+by a validator that runs on every fine-tune build. Measured by A8's citation rate.
 
 ## 8. Part E — Releases and repository
 
@@ -342,6 +385,10 @@ regressions. Close the files, or add a Windows CI job once they pass.
 
 Parked items (⏸) restart when their blocker clears.
 
+The hallucination track (A8, C6, C7, D8, D9) has its own order and go/no-go points in
+[hallucination_plan.md](hallucination_plan.md): A8 and the oracle diagnostic first (with stage
+2), then decoding and C7, then C6/A4 or D8 depending on the diagnostic.
+
 ## 10. Shipped before this roadmap { #shipped-before-this-roadmap }
 
 Details in the linked documents.
@@ -382,6 +429,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-25 | `docs/hallucination-plan` | A3, A8, B1e, C1f, C6, C7, D8, D9 | Plan for cutting hallucinations in Saga, [hallucination_plan.md](hallucination_plan.md): separates retrieval misses, reader failures and missing abstention; hallucination metrics and an oracle-context diagnostic first, then decoding and abstention, retrieval (BM25, hybrid, reranker, chunking), RAFT-style fine-tune data, citation stripping; pretraining last. Part 6 compares USTM-1 (155K parameters, 900M tokens, on a Casio calculator) with `small-25M` and records what was taken (length breakdown in A8, an extra decoding row, D9 as a validator, C1f restart conditions, WSD split, Muon ahead of B1d, the embedding table's share of parameters) and what wasn't (its calculator-specific architecture, MXFP4 QAT, LLM-generated fine-tune data, its eval method). New items A8, C6, C7, D8, D9 added as open; no code changed. |
 | 2026-12-19 | `feat/eval-baseline-runner` | A1a, A2 (synthetic) | Implemented [eval_baseline.md](eval_baseline.md) §3, §4, §6, §7. `grimoire_ai/llm/eval/baseline.py`: suite runner on the agent as `agents.json` builds it (greedy quiz, sampled quiz over seeds, retrieval; held-out loss left `None` for A1b), baseline document (checkpoint hash, step, config and provenance, agent settings, corpus manifest, git commit and dirty flag, environment; repository-relative paths), item keys, paired bootstrap, exact McNemar, Holm, `compare` with verdicts and ship rule, markdown table. `scripts/eval/baseline.py run` / `compare`: refuses a dirty tree without `--allow-dirty`, an agent whose corpus did not load, an existing file without `--overwrite`, and an ambiguous default reference (production and its A/A re-run share a checkpoint). `AgentRegistry.build_engine(checkpoint=...)` and `corpus_files()`. `eval_quiz` seeds question i with `s * 1_000_003 + i` (was `s + i`, overlapping across seeds). Tests `tests/llm/test_eval_baseline.py` (25): synthetic procedure check over 400 null comparisons of 49 items, interval coverage 97.3%, McNemar rejection 1.8% (both conservative; discrete data, exact test); 97.5% power at +35 points. Smoke run of `run` and `compare` end to end on a tiny random model with the real tokenizer. Fragments `eval-baseline-suite.added.md`, `quiz-seed-streams.changed.md`. Next: A1b. |
 | 2026-12-19 | `docs/eval-baseline-design` | A1 (note), A2 | Design note for the pinned eval suite and baseline file, [eval_baseline.md](eval_baseline.md). Findings in the current harness: perplexity is computed on the tail of `corpus.bin`, which `--val-stratified` checkpoints trained on, and `corpus.bin` was rebuilt after production's pretrain while checkpoints record no training corpus, so no held-out split exists for production; the quiz ran without a corpus (the bare model, not the agent); sampled runs' seed streams overlap (`seed + i`); under production's lexical retrieval the hit rate cannot change between checkpoints; with 49 questions a paired pass-rate test resolves about 18 points. Proposed: measure the agent as built from `agents.json`; greedy plus 10-seed sampled quiz; held-out documents excluded from future corpora, with checkpoint provenance; committed baseline files keyed by item; paired bootstrap and exact McNemar; Holm-corrected wins, unadjusted regressions; A2 recast as the procedure check. Decisions in §9 accepted as proposed. |
 | 2026-12-19 | `chore/repo-cleanup` | E3, workflow | Repository cleanup. Eight superseded plan and log documents moved to `docs/history/`, the eight eval and comparison outputs from the root to `docs/history/eval-outputs/`; 130 references in 54 files (docs, docstrings, tests) rewritten, every relative Markdown link checked. `CLAUDE.md` removed. Dead code: `scripts/scrape/scrape_dandwiki.py` (nothing in the corpus came from it, homebrew content against ground rule 8, needed two undeclared packages) and `scripts/scrape/scrape_arxiv.py` (output never entered the corpus) removed, README and `scripts/README.md` updated. A scan of `grimoire_ai/` found no unreferenced modules or public names beyond UI callbacks wired in their own files and entry points; the other scrapers without references produced corpus files still in use and stay. Workflow: branches are created with the change. Local only (untracked): checkpoints pruned to production's fine-tune and the final steps of the `general_expansion_v1` and `_v3` pretrains (18 intermediate steps and 9 embedding adapters trained on deleted bases removed, 6.3 GB to 874 MB). |
