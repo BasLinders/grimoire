@@ -77,7 +77,7 @@ class ChunkedCrossAttention(nn.Module):
     """
 
     def __init__(self, config: TransformerConfig) -> None:
-        """Initialise projections.
+        """Initialize projections.
 
         Args:
             config: Model configuration. Uses ``d_model``, ``n_heads``,
@@ -104,7 +104,7 @@ class ChunkedCrossAttention(nn.Module):
         Args:
             x: Query hidden states, shape ``(batch, seq_len, d_model)`` —
                 normally the trunk's hidden state after self-attention,
-                pre-normalised by the caller (mirroring the pre-norm
+                pre-normalized by the caller (mirroring the pre-norm
                 pattern used everywhere else in this model).
             neighbor_emb: Embedded neighbor tokens, shape
                 ``(batch, n_neighbors, neighbor_len, d_model)``. Produced by

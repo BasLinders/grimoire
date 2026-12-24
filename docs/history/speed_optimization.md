@@ -33,10 +33,10 @@ the codebase — none of it is new capability.
 
 `Trainer.__init__`/`train()` runs every step through `torch.autocast` +
 `GradScaler`, and wraps the model in `torch.compile` on CUDA
-([`trainer.py:632-690`](../../grimoire_ai/llm/training/trainer.py#L632-L690),
-[`trainer.py:409`](../../grimoire_ai/llm/training/trainer.py#L409)).
+([`trainer.py:632-690`](https://github.com/BasLinders/grimoire/blob/3ed1dc24a8bf9171310298b43f6b487c8aefe27e/grimoire_ai/llm/training/trainer.py#L632-L690),
+[`trainer.py:409`](https://github.com/BasLinders/grimoire/blob/3ed1dc24a8bf9171310298b43f6b487c8aefe27e/grimoire_ai/llm/training/trainer.py#L409)).
 `EmbedTuner.train_step` / `train_step_pairs`
-([`embed_tune.py:415-428`](../../grimoire_ai/llm/training/embed_tune.py#L415-L428)) have none of that — plain fp32,
+([`embed_tune.py:415-428`](https://github.com/BasLinders/grimoire/blob/3ed1dc24a8bf9171310298b43f6b487c8aefe27e/grimoire_ai/llm/training/embed_tune.py#L415-L428)) have none of that — plain fp32,
 eager mode. Worse, `train_step` runs the model twice per step (`emb_a`,
 `emb_b`, the SimCSE self-pair). On Ampere (RTX 3050) tensor cores, fp16/bf16
 autocast alone is typically ~2x on matmul-heavy work, so this loop is
@@ -50,7 +50,7 @@ file, no interface changes for callers (`scripts/retrieval/embed_tune.py`).
 ## 2. fp16 → bf16 for `Trainer`'s AMP
 
 `Trainer` hardcodes `dtype=torch.float16` with a `GradScaler`
-([`trainer.py:633-637`](../../grimoire_ai/llm/training/trainer.py#L633-L637)). Ampere supports bf16 natively. bf16
+([`trainer.py:633-637`](https://github.com/BasLinders/grimoire/blob/3ed1dc24a8bf9171310298b43f6b487c8aefe27e/grimoire_ai/llm/training/trainer.py#L633-L637)). Ampere supports bf16 natively. bf16
 keeps fp32's exponent range, so it never underflows — no loss-scaling
 retries. Today, whenever `GradScaler` overshoots its scale factor, that step
 is silently skipped: a full forward + backward pass computed and thrown
@@ -146,7 +146,7 @@ timing win.
 ## 5. `PaddingCollator` pads sequences that are never actually variable-length
 
 `PaddingCollator.__call__` does flip → `pad_sequence` → flip on every batch
-([`collator.py:95-98`](../../grimoire_ai/llm/data/collator.py#L95-L98)), but `TokenizedDataset` always yields
+([`collator.py:95-98`](https://github.com/BasLinders/grimoire/blob/3ed1dc24a8bf9171310298b43f6b487c8aefe27e/grimoire_ai/llm/data/collator.py#L95-L98)), but `TokenizedDataset` always yields
 fixed-length windows during pretraining — there is nothing to pad. Because
 `num_workers=0`, this runs synchronously on the main thread, so it's never
 overlapped with GPU work. Cheap per call, but it happens on every
@@ -165,8 +165,8 @@ inference already run correctly on MPS. What's missing is throughput
 parity, and the current code doesn't attempt it in a scoped way — it hangs
 every optimization off one hardcoded `device == "cuda"` check, justified by
 one blanket comment repeated three times (`device.py:7-10`,
-[`trainer.py:342-345`](../../grimoire_ai/llm/training/trainer.py#L342-L345),
-[`embed_tune.py:362-367`](../../grimoire_ai/llm/training/embed_tune.py#L362-L367)):
+[`trainer.py:342-345`](https://github.com/BasLinders/grimoire/blob/3ed1dc24a8bf9171310298b43f6b487c8aefe27e/grimoire_ai/llm/training/trainer.py#L342-L345),
+[`embed_tune.py:362-367`](https://github.com/BasLinders/grimoire/blob/3ed1dc24a8bf9171310298b43f6b487c8aefe27e/grimoire_ai/llm/training/embed_tune.py#L362-L367)):
 *"GradScaler is CUDA-only, MPS autocast is immature."*
 
 That sentence bundles three genuinely independent facts that don't all

@@ -60,7 +60,7 @@ Stochastic Weight Averaging (SWA)
 Set ``"swa_enabled"`` to true to average the model weights from the tail of
 training (the final ``1 - swa_start_frac`` of steps).  The averaged weights are
 written to ``{checkpoint_dir}/swa.pt`` at the end of the run and usually
-generalise slightly better than the final iterate, at the cost of one extra
+generalize slightly better than the final iterate, at the cost of one extra
 in-memory copy of the model.
 
 Early stopping

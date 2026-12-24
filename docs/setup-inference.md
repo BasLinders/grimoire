@@ -26,7 +26,7 @@ cd grimoire
 pip install -e "."
 ```
 
-### CUDA (Windows / Linux, RTX card)
+### CUDA on Windows or Linux (RTX card)
 
 ```bash
 pip install torch --index-url https://download.pytorch.org/whl/cu124
@@ -155,7 +155,7 @@ response = engine.chat("What happens when a creature is grappled?", state)
 print(response)
 ```
 
-`build_semantic_corpus` chunks each document into passages (~400-character windows), embeds them in batches, L2-normalises the vectors, and attaches the `SemanticRetriever` as `engine.corpus`. The index is held in memory and does not need to be rebuilt between queries.
+`build_semantic_corpus` chunks each document into passages (~400-character windows), embeds them in batches, L2-normalizes the vectors, and attaches the `SemanticRetriever` as `engine.corpus`. The index is held in memory and does not need to be rebuilt between queries.
 
 ### Lexical retrieval (Jaccard — lightweight fallback)
 
@@ -209,8 +209,8 @@ engine.retrieval_threshold = None  # always inject context (old behaviour)
 **Semantic path (`SemanticRetriever`):**
 
 1. At load time, each corpus document is split into ~400-character passage chunks.
-2. Each passage is encoded by the transformer and mean-pooled to a `d_model`-dimensional vector, then L2-normalised.
-3. At query time, the query is embedded the same way and dot-producted against all passage vectors (equivalent to cosine similarity for normalised vectors).
+2. Each passage is encoded by the transformer and mean-pooled to a `d_model`-dimensional vector, then L2-normalized.
+3. At query time, the query is embedded the same way and dot-producted against all passage vectors (equivalent to cosine similarity for normalized vectors).
 4. The top-k passages are returned as `QueryResult` objects. The retrieval router checks the top score against the threshold before injecting context.
 
 **Lexical path (`GrimoireCorpus`):**
@@ -221,7 +221,7 @@ Both backends return the same `QueryResult` objects, so `PromptBuilder` handles 
 
 ---
 
-## 6 — Tuning generation behaviour
+## 6 — Tuning generation behavior
 
 ```python
 from grimoire_ai.llm.inference.sampler import GenerationConfig

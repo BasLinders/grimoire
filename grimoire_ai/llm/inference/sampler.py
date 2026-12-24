@@ -68,7 +68,7 @@ class GenerationConfig:
             tokens that already appear in the generated (not prompt) portion of
             the sequence.  Values > 1.0 reduce repetition; 1.0 disables.
         adaptive_temperature: When ``True`` the temperature is recomputed at
-            every step from the model's own confidence (the normalised Shannon
+            every step from the model's own confidence (the normalized Shannon
             entropy of the next-token distribution) instead of using the fixed
             ``temperature`` value.  A confident, peaked distribution (low
             entropy) is given a *higher* temperature to add diversity without
@@ -120,10 +120,10 @@ def adaptive_temperature(
     floor: float = 0.5,
     ceiling: float = 1.3,
 ) -> float:
-    """Derive a sampling temperature from a distribution's normalised entropy.
+    """Derive a sampling temperature from a distribution's normalized entropy.
 
     The next-token distribution is obtained from ``logits`` via softmax and its
-    Shannon entropy ``H = -Σ p log p`` is normalised by ``log(vocab)`` so it
+    Shannon entropy ``H = -Σ p log p`` is normalized by ``log(vocab)`` so it
     lands in ``[0, 1]``: 0 means a one-hot (perfectly confident) prediction and
     1 means a uniform (maximally uncertain) one.
 
@@ -170,12 +170,12 @@ def _apply_repetition_penalty(
 ) -> None:
     """Discount logits of tokens already present in ``generated``, in place.
 
-    Vectorised equivalent of looping over ``set(generated)`` and scaling each
+    Vectorized equivalent of looping over ``set(generated)`` and scaling each
     token's logit individually: that loop does one Python-level scalar
     tensor read + write per unique generated token, every decode step (O(n)
     per step, O(n^2) over a full generation), which is especially costly on
     CUDA/MPS where each scalar access is effectively its own tiny kernel
-    launch. This does the same discount as a single gather, one vectorised
+    launch. This does the same discount as a single gather, one vectorized
     ``torch.where``, and one scatter, regardless of how many unique tokens
     have been generated so far.
     """

@@ -4,7 +4,7 @@ Downloads additional public-domain texts not in the original scraper:
 - George MacDonald fantasy novels
 - William Morris medieval romances
 - Edgar Rice Burroughs planetary romances
-- Andrew Lang fairy books (colour series continuation)
+- Andrew Lang fairy books (color series continuation)
 - Mathematical/scientific texts for the data-science side of the corpus
 
 Usage

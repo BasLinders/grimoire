@@ -149,7 +149,7 @@ class InferenceEngine:
                 tags in the response are resolved post-generation.
             stat_block_constraint: Optional ``StatBlockConstraint`` (see
                 ``constrained_decoding.py``) — when set, restricts
-                generation of recognised stat-block fields (Challenge
+                generation of recognized stat-block fields (Challenge
                 Rating, XP, AC, HP) to well-formed values at decode time.
                 Construct with ``StatBlockConstraint(self.tokenizer)`` after
                 the engine loads, since it needs the trained tokenizer.
@@ -458,12 +458,12 @@ class InferenceEngine:
 
     @torch.no_grad()
     def embed(self, texts: list[str], batch_size: int = 32) -> torch.Tensor:
-        """Embed a list of texts into L2-normalised vectors via the model.
+        """Embed a list of texts into L2-normalized vectors via the model.
 
         Each text is BPE-encoded (with a leading ``<BOS>``), truncated to the
         model's sequence length, and padded within its batch. The transformer's
         ``embed`` method mean-pools the final hidden states; the result is then
-        L2-normalised so that downstream cosine similarity is a plain dot
+        L2-normalized so that downstream cosine similarity is a plain dot
         product. This is the embedding backend used by ``SemanticRetriever``.
 
         Args:
@@ -472,7 +472,7 @@ class InferenceEngine:
 
         Returns:
             A float tensor of shape ``(len(texts), d_model)`` on CPU, with each
-            row L2-normalised to unit length.
+            row L2-normalized to unit length.
         """
         max_len = self.model.config.max_seq_len
         out: list[torch.Tensor] = []

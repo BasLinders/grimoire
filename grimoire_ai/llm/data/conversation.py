@@ -28,7 +28,7 @@ is replaced with ``PAD_ID`` so ``cross_entropy`` ignores those positions.
 
 This is the standard instruction-tuning technique: teach the model *what
 to say*, not *how to read the question*.  It produces faster, more stable
-convergence because the model is never penalised for its representation of
+convergence because the model is never penalized for its representation of
 the input, only for its output.
 
 The input/target pair follows the standard causal LM shift:
@@ -62,12 +62,12 @@ _LABEL_IGNORE_IDX: int = -100
 class ConversationDataset(Dataset):
     """PyTorch Dataset over a JSONL file of (user, assistant[, context]) examples.
 
-    Each example is tokenised and formatted into the Grimoire prompt template.
+    Each example is tokenized and formatted into the Grimoire prompt template.
     The target sequence has the prompt portion masked to ``PAD_ID`` so only
     the response tokens contribute to the training loss.
 
     Attributes:
-        examples: List of pre-tokenised ``(input_ids, target_ids)`` pairs as
+        examples: List of pre-tokenized ``(input_ids, target_ids)`` pairs as
             ``torch.long`` tensors.  Stored in memory; suitable for the small
             datasets typical of instruction fine-tuning.
         max_seq_len: Maximum token length.  Examples that exceed this after
@@ -80,7 +80,7 @@ class ConversationDataset(Dataset):
         tokenizer: BytePairEncoder,
         max_seq_len: int = 1024,
     ) -> None:
-        """Load and tokenise all examples from a JSONL file.
+        """Load and tokenize all examples from a JSONL file.
 
         Args:
             path: Path to a ``.jsonl`` file.  Each line must be valid JSON

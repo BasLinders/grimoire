@@ -5,7 +5,7 @@ Verifies:
 - Forward pass in training mode with checkpointing produces the same output
   shape as the standard path.
 - Gradients flow correctly through a checkpointed forward pass.
-- Trainer initialises with gradient_checkpointing=True and sets the flag.
+- Trainer initializes with gradient_checkpointing=True and sets the flag.
 - A short training run completes without error when checkpointing is enabled.
 - Checkpointing is inactive during eval (model.eval()) — KV-cache still works.
 """

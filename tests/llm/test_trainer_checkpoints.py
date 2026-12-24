@@ -358,7 +358,7 @@ def test_keep_last_n_checkpoints_prunes_older_saves() -> None:
 
 
 def test_keep_last_n_checkpoints_none_keeps_everything() -> None:
-    """The default (None) must reproduce the old unpruned behaviour exactly."""
+    """The default (None) must reproduce the old unpruned behavior exactly."""
     with tempfile.TemporaryDirectory() as tmp:
         trainer, _ = _make_trainer(tmp, total_steps=6)
         trainer.save_every = 3

@@ -54,7 +54,7 @@ def test_loss_decreases_on_overfit_corpus() -> None:
     """Loss should decrease when the model is given 20 steps on a tiny corpus.
 
     We create a 200-token corpus by repeating a 17-token sequence so that
-    only a handful of unique windows exist.  The model should memorise them.
+    only a handful of unique windows exist.  The model should memorize them.
     """
     seq = list(range(6, 23))   # 17 tokens, ids 6-22 (above special token range)
     cfg = _tiny_config()

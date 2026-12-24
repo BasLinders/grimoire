@@ -3,7 +3,7 @@
 Gate criteria:
 - ``knn_distribution`` is a proper distribution, aggregates by value token,
   and gives missing neighbors (index -1) zero weight.
-- ``fuse`` reduces to the LM at λ=0 and always yields a normalised
+- ``fuse`` reduces to the LM at λ=0 and always yields a normalized
   distribution.
 - ``ScopedStore`` search matches brute force, clamps k to the store size,
   and ``add_transitions`` pairs hidden[t] with ids[t+1] over the span.
@@ -216,7 +216,7 @@ def test_fused_logprobs_boosts_stored_token_and_is_normalised() -> None:
 
 
 def test_gradients_reach_gate_parameters() -> None:
-    """Gate fitting (PR 3) minimises NLL of fused log-probs w.r.t. the gate."""
+    """Gate fitting (PR 3) minimizes NLL of fused log-probs w.r.t. the gate."""
     torch.manual_seed(0)
     store = ScopedStore(DIM)
     store.add(torch.randn(6, DIM), torch.tensor([1, 2, 3, 1, 2, 3]))

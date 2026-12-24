@@ -6,7 +6,7 @@ weight update:
 
     h = W x + scale * B A x   (scale = alpha / rank)
 
-A is initialised with Kaiming-uniform, B with zeros — so the initial
+A is initialized with Kaiming-uniform, B with zeros — so the initial
 LoRA delta is exactly zero and the model starts identical to the base
 checkpoint.
 
@@ -16,7 +16,7 @@ Usage
     # … fine-tune; only lora_A / lora_B are updated …
     model.merge_and_unload()   # bake adapters into base weights
 
-Serialisation
+Serialization
 -------------
     from grimoire_ai.llm.model.lora import save_lora, load_lora
 

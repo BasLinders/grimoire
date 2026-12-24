@@ -6,7 +6,7 @@ Coverage:
                           trainable count, num_parameters()
     merge_and_unload    — equivalence of merged vs un-merged output,
                           all params unfrozen after merge
-    save_lora / load_lora — round-trip serialisation
+    save_lora / load_lora — round-trip serialization
     InferenceEngine.load_lora — apply adapter post-load
 """
 

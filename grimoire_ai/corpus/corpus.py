@@ -137,7 +137,7 @@ class GrimoireCorpus:
     """
 
     def __init__(self, n: int = 4) -> None:
-        """Initialise an empty corpus with a given n-gram window size.
+        """Initialize an empty corpus with a given n-gram window size.
 
         Args:
             n: Number of stemmed tokens per multi-token. Defaults to 4.
@@ -152,7 +152,7 @@ class GrimoireCorpus:
         """Ingest raw text into the corpus index.
 
         Runs the full pipeline:
-        1. Tokenise and stem the text with ``GrimoireStemmer``.
+        1. Tokenize and stem the text with ``GrimoireStemmer``.
         2. Build overlapping n-gram tuples with ``GrimoireTokenizer``.
         3. Store each multi-token and its following token in ``CorpusIndex``.
 
@@ -217,7 +217,7 @@ class GrimoireCorpus:
         Args:
             text: The query string in plain language, e.g.
                 ``"grapple speed movement"``. Does not need to be in the
-                corpus verbatim — stemming normalises it first.
+                corpus verbatim — stemming normalizes it first.
             top_k: Maximum number of results to return. Defaults to 5.
 
         Returns:

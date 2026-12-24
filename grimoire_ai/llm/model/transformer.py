@@ -21,7 +21,7 @@ This means the model uses the same learned representation when embedding
 an input token and when predicting that token as output. Benefits:
 
 - Saves ``vocab_size × d_model × 4`` bytes (≈ 32 MB for our config).
-- Empirically improves perplexity for small models by regularising the
+- Empirically improves perplexity for small models by regularizing the
   output space to stay consistent with the input space
   (Press & Wolf, 2017, "Using the Output Embedding to Improve Language
   Models").
@@ -53,7 +53,7 @@ class GrimoireTransformer(nn.Module):
 
     The model takes a sequence of token ids and returns a logit distribution
     over the vocabulary for each position. During training the target is
-    to predict the next token at each position (causal language modelling).
+    to predict the next token at each position (causal language modeling).
     During inference the logits at the *last* position are sampled to
     generate the next token.
 
@@ -63,7 +63,7 @@ class GrimoireTransformer(nn.Module):
         blocks: ``nn.ModuleList`` of ``TransformerBlock`` instances.
         final_norm: ``RMSNorm`` applied after the last block.
         output_head: Linear projection from ``d_model`` to ``vocab_size``.
-        Weight-tied to ``embedding.weight``; no bias.
+            Weight-tied to ``embedding.weight``; no bias.
         mtp_transforms: ``nn.ModuleList`` of ``config.n_predict`` extra
             ``SwiGLUFeedForward`` modules — one per auxiliary Multi-Token
             Prediction head (see ``forward``'s ``return_mtp_logits``).
@@ -78,7 +78,7 @@ class GrimoireTransformer(nn.Module):
 
         Args:
             config: Model hyperparameters. All submodules are built from
-            this single object so the model is fully determined by it.
+                this single object so the model is fully determined by it.
         """
         super().__init__()
         self.config = config
@@ -123,11 +123,11 @@ class GrimoireTransformer(nn.Module):
         self.output_head.weight = self.embedding.weight
 
     def _init_weights(self) -> None:
-        """Initialise all weight matrices with small normal values.
+        """Initialize all weight matrices with small normal values.
 
         Uses the GPT-2 convention of scaling residual projection weights by
         ``1 / sqrt(2 × n_layers)`` to prevent the residual stream from
-        growing in magnitude with depth. All other weights are initialised
+        growing in magnitude with depth. All other weights are initialized
         with ``std = 0.02``; biases (where present) are zeroed.
         """
         residual_scale = (2 * self.config.n_layers) ** -0.5
@@ -171,7 +171,7 @@ class GrimoireTransformer(nn.Module):
             use_cache: When ``True``, return ``(logits, present_kvs)`` so
                 the sampler can pass the cache to the next step.  Defaults
                 to ``False`` — the training path never sets this, so its
-                return type and behaviour are unchanged.
+                return type and behavior are unchanged.
             neighbor_ids: Optional retrieved-neighbor token ids for Chunked
                 Cross-Attention (see ``docs/history/architecture_optimization.md``
                 item #3 and ``chunked_cross_attention.py``), shape
@@ -179,7 +179,7 @@ class GrimoireTransformer(nn.Module):
                 blocks in ``config.retro_layers``; ignored entirely when
                 ``config.retro_layers`` is ``None`` (the default) or when
                 this is left ``None`` — every existing caller leaves it
-                ``None``, so behaviour is unaffected unless a caller opts
+                ``None``, so behavior is unaffected unless a caller opts
                 in explicitly.
             neighbor_mask: Optional padding mask for ``neighbor_ids``, shape
                 ``(batch, n_neighbors, neighbor_len)``, ``1`` for real
@@ -327,8 +327,8 @@ class GrimoireTransformer(nn.Module):
 
         Returns:
             Float tensor of shape ``(batch, d_model)`` — one pooled embedding
-            per input sequence. Not L2-normalised; callers that want cosine
-            similarity should normalise the result.
+            per input sequence. Not L2-normalized; callers that want cosine
+            similarity should normalize the result.
         """
         x = self.embedding(input_ids)
         for block in self.blocks:
@@ -371,8 +371,8 @@ class GrimoireTransformer(nn.Module):
 
         Returns:
             Float tensor of shape ``(batch, d_model)`` — one pooled embedding
-            per input sequence. Not L2-normalised; callers that want cosine
-            similarity should normalise the result.
+            per input sequence. Not L2-normalized; callers that want cosine
+            similarity should normalize the result.
         """
         return self._embed_pooled(input_ids, attention_mask)
 

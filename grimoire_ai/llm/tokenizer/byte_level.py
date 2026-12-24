@@ -6,7 +6,7 @@
   ``BytePairEncoder.decode`` (built via ``BytePairEncoder.incremental_decoder()``).
 
 Kept separate from ``bpe.py`` so the encoder module holds only training,
-encoding and (de)serialisation.  ``IncrementalDecoder`` is re-exported from
+encoding and (de)serialization.  ``IncrementalDecoder`` is re-exported from
 ``bpe`` for backward compatibility.
 """
 

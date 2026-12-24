@@ -157,7 +157,7 @@ def test_incremental_decode_partial_yields_are_prefixes(trained_encoder: BytePai
 def test_incremental_decode_with_special_tokens(trained_encoder: BytePairEncoder) -> None:
     """A special token id mixed into the stream must flush pending bytes and
     pass the special token's literal string straight through, matching
-    decode()'s behaviour exactly."""
+    decode()'s behavior exactly."""
     ids = (
         trained_encoder.encode("hello")
         + [SEP_ID]

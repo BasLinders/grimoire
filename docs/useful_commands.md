@@ -247,7 +247,7 @@ left 133 checkpoints, ~38GB). `--keep-last-n-checkpoints` now defaults to
 `3`, deleting older step checkpoints after every save; the true final
 checkpoint always survives regardless of `--save-every` alignment. Pass
 `--keep-last-n-checkpoints 0` to restore the old keep-everything
-behaviour (e.g. if you plan to `--resume` from a specific earlier step,
+behavior (e.g. if you plan to `--resume` from a specific earlier step,
 raise this so that step survives). Pretraining (`train.py`) is
 unaffected — its own `save_every` is already sparse (e.g. 1526), and
 `Trainer`'s own default (`keep_last_n_checkpoints=None`) keeps every

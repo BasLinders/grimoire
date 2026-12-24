@@ -21,7 +21,7 @@
 | **8** | Agent registry (`agents.json`) + agent selector dropdown in Chat UI | ✓ done |
 | **9** | Saga corpus: D&D 5e SRD (24 sections) + encounter math + probability references — this is the *initial seed*; see "Corpus & Data Quality" below for what it grew into | ✓ done |
 | **10** | Saga instruction fine-tuning: 30-example JSONL dataset + fine-tune + validation scripts — likewise superseded as the primary fine-tune data source; see [expansion_PLAN.md](expansion_PLAN.md) | ✓ done |
-| **11** | Training optimisations: Flash Attention (SDPA), `torch.compile`, `cudnn.benchmark`, non-blocking transfers | ✓ done |
+| **11** | Training optimizations: Flash Attention (SDPA), `torch.compile`, `cudnn.benchmark`, non-blocking transfers | ✓ done |
 | **12** | Semantic retrieval: `GrimoireTransformer.embed()`, `SemanticRetriever` (cosine over model embeddings), `InferenceEngine.build_semantic_corpus()` | ✓ done |
 | **13** | Retrieval router: score-threshold gate in `InferenceEngine._retrieve()` — routes per-query to grounded or pure-chat generation | ✓ done |
 
@@ -31,7 +31,7 @@ Pre-training on raw text teaches the model language statistics — grammar, fact
 
 Instruction fine-tuning is a short second pass on `{user, assistant}` pairs. After fine-tuning the model reliably produces a response after `<AST>` instead of continuing the user's sentence.
 
-Domain knowledge lives in the corpus, not the model weights. Fine-tuning teaches *conversation behaviour*; it does not need to be repeated when corpora are updated.
+Domain knowledge lives in the corpus, not the model weights. Fine-tuning teaches *conversation behavior*; it does not need to be repeated when corpora are updated.
 
 ---
 
@@ -109,7 +109,7 @@ Saga is the only agent actually built on this infrastructure so far — see [too
 
 - Pre-compute chunk embeddings after preprocessing; persist as a flat numpy memmap alongside `corpus.bin`
 - On session start, load the index from disk; recompute only for new/changed chunks (hash-based staleness check)
-- Optional FAISS index for approximate nearest-neighbour at scale (replaces brute-force cosine)
+- Optional FAISS index for approximate nearest-neighbor at scale (replaces brute-force cosine)
 - Expose "Rebuild index" button in the Corpus tab
 
 ### 8. GGUF Export ✓ done

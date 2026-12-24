@@ -8,13 +8,13 @@ Two public entry points:
 Detection
 ---------
 Patterns that trigger math detection (all require digits adjacent to operators
-or a recognised function name):
+or a recognized function name):
 
     "what is 2 + 2?"               → "2 + 2"
     "calculate 1.5 * 200"          → "1.5 * 200"
     "25% of 1000"                  → "0.25 * 1000"
     "evaluate (3 + 4) * 2"         → "(3 + 4) * 2"
-    "what's 2^10?"                 → "2**10"    (^ → ** normalised)
+    "what's 2^10?"                 → "2**10"    (^ → ** normalized)
     "compute sqrt(144)"            → "sqrt(144)"
     "what is norm_cdf(1.96)?"      → "norm_cdf(1.96)"
     "binom_pmf(3, 10, 0.5)"        → "binom_pmf(3, 10, 0.5)"
@@ -33,7 +33,7 @@ No ``eval()``, no ``exec()``, no imports.  The expression is parsed into an
 - Integer and float literals
 - Unary ``+`` / ``-``
 - Binary ``+``, ``-``, ``*``, ``/``, ``//``, ``%``, ``**``
-- Parenthesised sub-expressions
+- Parenthesized sub-expressions
 - Whitelisted function calls (see ``_SAFE_NAMES``)
 - Named constants: ``pi``, ``e``, ``tau``, ``inf``
 

@@ -16,7 +16,7 @@ Usage
     engine = registry.build_multi_agent_engine(threshold=0.05)
 
     state = ConversationState()
-    for partial in engine.chat_stream("What AC does plate armour give?", state):
+    for partial in engine.chat_stream("What AC does plate armor give?", state):
         print(partial, end="", flush=True)
 
     key, score = engine.last_route   # e.g. ("saga", 0.18)

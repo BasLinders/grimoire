@@ -76,7 +76,7 @@ class CorpusIndex:
     """
 
     def __init__(self) -> None:
-        """Initialise an empty corpus index."""
+        """Initialize an empty corpus index."""
         self._store: dict[tuple[str, ...], IndexEntry] = {}
         self._word_postings: dict[str, set[tuple[str, ...]]] = defaultdict(set)
 

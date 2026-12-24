@@ -64,7 +64,7 @@ class RagIndex:
         excerpts: Passage strings in index order.
         sources: Optional source labels in index order.
         chunk_chars: Target chunk size used when the index was built.
-        vectors: Numpy float32 array of shape ``(N, d_model)``, L2-normalised.
+        vectors: Numpy float32 array of shape ``(N, d_model)``, L2-normalized.
     """
 
     def __init__(
@@ -215,7 +215,7 @@ class RagIndex:
         """Build a FAISS ``IndexFlatIP`` over the stored vectors.
 
         An inner-product index is correct here because every vector is already
-        L2-normalised, so inner product equals cosine similarity.
+        L2-normalized, so inner product equals cosine similarity.
 
         Returns:
             ``True`` when faiss-cpu is installed and the index was built;
@@ -243,11 +243,11 @@ class RagIndex:
         """Return ``(score, passage_idx)`` pairs ordered by descending cosine score.
 
         Uses the FAISS index when available, brute-force numpy dot product
-        otherwise.  ``query_vec`` must be an L2-normalised float32 array of
+        otherwise.  ``query_vec`` must be an L2-normalized float32 array of
         shape ``(d_model,)`` or ``(1, d_model)``.
 
         Args:
-            query_vec: Normalised query embedding.
+            query_vec: Normalized query embedding.
             top_k: Maximum number of results to return.
 
         Returns:
@@ -276,13 +276,13 @@ class RagIndex:
         """Batched form of :meth:`query` — one FAISS/matmul call for many queries.
 
         Equivalent to calling :meth:`query` once per row of *query_vecs*, but
-        does the search as a single vectorised operation instead of one per
+        does the search as a single vectorized operation instead of one per
         query — the search itself is cheap either way, but this avoids
         Python-loop overhead when the caller already has many query vectors
         on hand (e.g. a batch of embeddings from one ``embed_fn`` call).
 
         Args:
-            query_vecs: Normalised query embeddings, shape ``(n_queries, d_model)``.
+            query_vecs: Normalized query embeddings, shape ``(n_queries, d_model)``.
             top_k: Maximum number of results to return per query.
 
         Returns:

@@ -19,7 +19,7 @@ UIs, `agents.json`, checkpoint and config formats, the `scripts/` pipeline and t
   | `breaking` | a checkpoint, tokenizer, config or `agents.json` format that no longer loads; a CLI flag or public name removed or renamed (major release only) |
   | `removed` | something taken out that was deprecated before |
   | `model` | a new production checkpoint in `agents.json`: what it replaces, the measured deltas against the previous one and their noise band (roadmap §3), the baseline file once A1 exists |
-  | `changed` | different output or behaviour for the same call or command, e.g. a new default, a moved script |
+  | `changed` | different output or behavior for the same call or command, e.g. a new default, a moved script |
   | `deprecated` | still works, will go in the next major release |
   | `added` | a new option, flag, script, module or feature |
   | `fixed` | a bug fix |

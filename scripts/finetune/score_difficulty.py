@@ -1,6 +1,6 @@
 """Score per-window training difficulty for importance-weighted sampling.
 
-Runs a (partly) trained checkpoint over every window of the tokenised corpus
+Runs a (partly) trained checkpoint over every window of the tokenized corpus
 and records each window's mean cross-entropy loss.  Windows the model already
 predicts well (low loss) carry little new signal; windows it predicts poorly
 (high loss) are where the remaining learning is.  The resulting weights can be

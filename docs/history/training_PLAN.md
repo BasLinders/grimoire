@@ -433,7 +433,7 @@ round's changes).
 — `saga_se_qa.jsonl` (77,740), `open5e_qa.jsonl` (3,205), and a 60,000-
 example general sample, all 100% context→answer Q&A pairs regardless of
 which registers fed the *pretrain* corpus. Per this project's own stated
-model ("fine-tuning teaches conversation behaviour"), the fine-tune
+model ("fine-tuning teaches conversation behavior"), the fine-tune
 stage is where response voice is learned most directly — and if the
 entire fine-tune mix is Q&A-shaped, the model adopts that register
 regardless of how the pretrain corpus was weighted. The pretrain-level

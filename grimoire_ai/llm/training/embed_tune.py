@@ -18,7 +18,7 @@ the identity permutation (row ``i`` should match column ``i``).
 
 LoRA
 ----
-``EmbedTuner`` always optimises ``model.parameters()`` filtered to
+``EmbedTuner`` always optimizes ``model.parameters()`` filtered to
 ``requires_grad=True``. Calling ``model.add_lora_adapters(...)`` before
 constructing the tuner freezes the base weights and leaves only the
 adapter trainable — no other change needed here. The resulting ``.lora``
@@ -109,15 +109,15 @@ def contrastive_loss(
 
     Args:
         emb_a: First view, shape ``(batch, d_model)``. Need not be
-            pre-normalised.
+            pre-normalized.
         emb_b: Second view, shape ``(batch, d_model)``, aligned row-for-row
             with ``emb_a`` (row ``i`` in both is the same passage).
         temperature: Softmax temperature applied to the cosine-similarity
             logits. Lower values sharpen the distribution, making the loss
-            penalise near-miss negatives more harshly.
+            penalize near-miss negatives more harshly.
 
     Returns:
-        Scalar cross-entropy loss. Minimised when each row's similarity to
+        Scalar cross-entropy loss. Minimized when each row's similarity to
         its matching row in the other view is the highest in that row.
     """
     emb_a = F.normalize(emb_a, dim=-1)
@@ -265,7 +265,7 @@ class EmbedTuner:
         Unlike ``train_step``'s SimCSE self-pairs (the same input embedded
         twice), this embeds two genuinely *different* inputs — real
         questions and their real answer passages — so the loss directly
-        optimises the retrieval task itself (does this passage answer this
+        optimizes the retrieval task itself (does this passage answer this
         query) instead of a same-passage proxy.
 
         Args:

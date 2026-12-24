@@ -21,13 +21,13 @@ Status: ☐ open · ◐ in progress · ☑ done · ⏸ parked.
 **Goal.** Grimoire aims to be the best-in-class small, from-scratch, retrieval-grounded language
 model engine: a model that runs on consumer hardware, answers from its corpus rather than from
 invention, and whose every quality claim is measured against a pinned baseline with its noise
-stated. Grimoire competes on grounding and on the rigour of its measurement, not on parameter
+stated. Grimoire competes on grounding and on the rigor of its measurement, not on parameter
 count.
 
 **Context.** Own BPE tokenizer, a decoder-only transformer (GQA or MLA, RoPE, SwiGLU, RMSNorm;
 presets `small-25M`, `medium-85M`, `large-250M`), pre-train and fine-tune pipelines, LoRA, and a
 hybrid lexical + semantic retrieval layer with reranking, CRAG and constrained decoding. One agent,
-Saga (D&D 5e rules, encounter maths, probability). Last release v3.0 (2026-08-17).
+Saga (D&D 5e rules, encounter math, probability). Last release v3.0 (2026-08-17).
 
 - **Production:** `checkpoints/finetune/general-expansion-v1-dehedged/step_0013213.pt`, on the
   `general_expansion_v1` pretrain (`small-25M`). Quiz, 5 seeds: pass rate 21.6%, keyword recall
@@ -132,7 +132,7 @@ Per [eval_baseline.md](eval_baseline.md) §7:
 ### A3. Larger quiz with gold sources ☐ ✎
 
 - 49 items cannot resolve differences under about 10 points. Grow to at least 200, split by
-  category (rules, maths, probability, lore), each with the corpus file that answers it.
+  category (rules, math, probability, lore), each with the corpus file that answers it.
 - Gold sources enable a retrieval-hit metric on the quiz itself (the dropped `eval_factual.py`
   idea from [KNN_LM.md](KNN_LM.md)).
 - Stays a test set (ground rule 3); a separate dev split for fitting.
@@ -160,9 +160,9 @@ Per [eval_baseline.md](eval_baseline.md) §7:
 - A tiny-model smoke train → fine-tune → eval in CI with pinned expectations.
 - The harness gives identical results for identical seeds (determinism test).
 
-### A7. RETRO validation loss excludes neighbours ☐
+### A7. RETRO validation loss excludes neighbors ☐
 
-`evaluate()` drops the neighbour context for RETRO models, so their `val_loss` understates what
+`evaluate()` drops the neighbor context for RETRO models, so their `val_loss` understates what
 they do (known limitation of [architecture_optimization.md](history/architecture_optimization.md) #3).
 
 ### A8. Hallucination metrics in the baseline suite ☐ ✎
@@ -251,7 +251,7 @@ Needs reflection-token fine-tune data.
 
 ### C6. BM25 instead of Jaccard ☐
 
-Production's Saga retrieval is Jaccard on stemmed 4-grams, which ignores term rarity and favours
+Production's Saga retrieval is Jaccard on stemmed 4-grams, which ignores term rarity and favors
 short passages. BM25 with stemming kept; CRAG thresholds recalibrated. Measured by recall@1/@5
 and MRR on A3's gold passages. Then hybrid BM25 + own-embedding retrieval with reciprocal-rank
 fusion and the reranker (A4). Design: [hallucination_plan.md](hallucination_plan.md) Part 2.
@@ -370,6 +370,14 @@ From [tools.md](tools.md). The changelog script (E2) lives there too.
 About 49 local failures on Windows are temp files still open on delete (`PermissionError`), not
 regressions. Close the files, or add a Windows CI job once they pass.
 
+### E7. Documentation site ☑
+
+Zensical site at [baslinders.github.io/grimoire](https://baslinders.github.io/grimoire/), set up
+as in `first-order-engine`: `mkdocs.yml`, `.github/workflows/docs.yml` (build on every PR and
+push, deploy `main` to GitHub Pages), API reference for the main entry points with
+mkdocstrings, `tools/check_docstrings.py`. Added here: `tools/check_site_links.py` for the links
+`--strict` doesn't check. Docs and docstrings use American English.
+
 ## 9. Order
 
 | Stage | Items | Why |
@@ -429,6 +437,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-25 | `ci/docs-site` | E7 | Documentation site with Zensical, following `first-order-engine`. `mkdocs.yml` (Material theme, nav over every page in `docs/` including `history/`, mkdocstrings for seven API reference pages: agent registry, inference engine, conversation state, model, tokenizer, lexical corpus, eval baseline), `docs/index.md` and `docs/changelog.md` as snippets of the README and changelog, `.github/workflows/docs.yml`, `docs` extra in `pyproject.toml`, `site/` ignored. Found while building: `--strict` doesn't check links inside snippets, links to files outside `docs/`, or absolute site links, so `tools/check_site_links.py` checks the built HTML (pages, files and anchors; tested against planted broken links). Fixed for it: README links now absolute (site pages, or GitHub for files outside `docs/`), as in `first-order-engine`; 23 source links in `history/` now pinned to the commit each document was last revised at, since their line numbers had drifted; one anchor that differs between GitHub and Zensical (CUDA heading renamed). `tools/check_docstrings.py` adapted; its 10 warnings fixed (indentation, three missing annotations, a return annotation on `AgentRegistry.build_engine`). American English in all docs and docstrings: 85 files, prose and docstrings only, code spans and identifiers untouched. Tests: same 45 Windows temp-file failures as `main`, no new ones. |
 | 2026-12-25 | `docs/hallucination-plan` | Docs | README rewritten (422 to 222 lines). Fixed: retrieval described as semantic-first while Saga built from `agents.json` is lexical; a `--semantic` CLI flag that doesn't exist (`--encoder`); a Python API example that embedded a file path instead of its text; "tests all green"; the `docs/` description. Added: current state and limitations, a quickstart (install, preprocess step that was missing, train, fine-tune, chat), the release and PR workflow, the pinned eval suite, kNN-LM, links to the roadmap and plans. The 36-row component table, presets, transformer and training details and technical references moved to the new [architecture.md](architecture.md), with a "Retrieval today" section, rows for the eval suite and kNN-LM, and references for MLA, RETRO, CRAG and kNN-LM. |
 | 2026-12-25 | `docs/hallucination-plan` | A3, A8, B1e, C1f, C6, C7, D8, D9 | Plan for cutting hallucinations in Saga, [hallucination_plan.md](hallucination_plan.md): separates retrieval misses, reader failures and missing abstention; hallucination metrics and an oracle-context diagnostic first, then decoding and abstention, retrieval (BM25, hybrid, reranker, chunking), RAFT-style fine-tune data, citation stripping; pretraining last. Part 6 compares USTM-1 (155K parameters, 900M tokens, on a Casio calculator) with `small-25M` and records what was taken (length breakdown in A8, an extra decoding row, D9 as a validator, C1f restart conditions, WSD split, Muon ahead of B1d, the embedding table's share of parameters) and what wasn't (its calculator-specific architecture, MXFP4 QAT, LLM-generated fine-tune data, its eval method). New items A8, C6, C7, D8, D9 added as open; no code changed. |
 | 2026-12-19 | `feat/eval-baseline-runner` | A1a, A2 (synthetic) | Implemented [eval_baseline.md](eval_baseline.md) §3, §4, §6, §7. `grimoire_ai/llm/eval/baseline.py`: suite runner on the agent as `agents.json` builds it (greedy quiz, sampled quiz over seeds, retrieval; held-out loss left `None` for A1b), baseline document (checkpoint hash, step, config and provenance, agent settings, corpus manifest, git commit and dirty flag, environment; repository-relative paths), item keys, paired bootstrap, exact McNemar, Holm, `compare` with verdicts and ship rule, markdown table. `scripts/eval/baseline.py run` / `compare`: refuses a dirty tree without `--allow-dirty`, an agent whose corpus did not load, an existing file without `--overwrite`, and an ambiguous default reference (production and its A/A re-run share a checkpoint). `AgentRegistry.build_engine(checkpoint=...)` and `corpus_files()`. `eval_quiz` seeds question i with `s * 1_000_003 + i` (was `s + i`, overlapping across seeds). Tests `tests/llm/test_eval_baseline.py` (25): synthetic procedure check over 400 null comparisons of 49 items, interval coverage 97.3%, McNemar rejection 1.8% (both conservative; discrete data, exact test); 97.5% power at +35 points. Smoke run of `run` and `compare` end to end on a tiny random model with the real tokenizer. Fragments `eval-baseline-suite.added.md`, `quiz-seed-streams.changed.md`. Next: A1b. |

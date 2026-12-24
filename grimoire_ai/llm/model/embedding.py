@@ -9,7 +9,7 @@ The embedding weights are weight-tied to the output projection head in
 ``GrimoireTransformer``, so the model uses the same matrix to look up input
 token representations and to project hidden states back into vocabulary
 logits.  Weight tying reduces the parameter count by ``vocab_size × d_model``
-and empirically improves generalisation for small language models
+and empirically improves generalization for small language models
 (Press & Wolf, 2017).
 """
 
@@ -28,7 +28,7 @@ class TokenEmbedding(nn.Module):
     embeddings against an *additive* positional signal — but this model uses
     RoPE (applied inside attention) and pre-norm RMSNorm as the first
     operation of every block, so any constant scale on the embeddings is
-    immediately normalised away and has no effect on the residual stream.
+    immediately normalized away and has no effect on the residual stream.
 
     Attributes:
         weight: The underlying ``nn.Embedding`` weight tensor of shape
@@ -39,7 +39,7 @@ class TokenEmbedding(nn.Module):
     """
 
     def __init__(self, config: TransformerConfig) -> None:
-        """Initialise the embedding table.
+        """Initialize the embedding table.
 
         Args:
             config: Model configuration.  Uses ``vocab_size``, ``d_model``,
@@ -71,6 +71,6 @@ class TokenEmbedding(nn.Module):
 
         Returns:
             Float tensor of shape ``(batch_size, seq_len, d_model)``
-            containing the dropout-regularised embedding vectors.
+            containing the dropout-regularized embedding vectors.
         """
         return self._dropout(self._embed(input_ids))

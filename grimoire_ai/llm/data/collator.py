@@ -48,7 +48,7 @@ class PaddingCollator:
     """
 
     def __init__(self, pad_id: int = PAD_ID) -> None:
-        """Initialise the collator.
+        """Initialize the collator.
 
         Args:
             pad_id: The token id to use for padding positions.  Must match
@@ -79,9 +79,9 @@ class PaddingCollator:
 
             - ``input_ids``: left-padded token id sequences (dtype long).
             - ``target_ids``: left-padded target id sequences (dtype long).
-              Padding positions hold ``pad_id`` and are ignored by the loss.
+                Padding positions hold ``pad_id`` and are ignored by the loss.
             - ``attention_mask``: binary mask, ``1`` = real token,
-              ``0`` = padding (dtype long).
+                ``0`` = padding (dtype long).
         """
         inputs, targets = zip(*batch)
 

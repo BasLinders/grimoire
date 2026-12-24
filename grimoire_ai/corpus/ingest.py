@@ -100,7 +100,7 @@ def from_file(
         Extracted plain-text string.
 
     Raises:
-        ValueError: If the file extension is not recognised.
+        ValueError: If the file extension is not recognized.
         FileNotFoundError: If ``path`` does not exist.
     """
     ext = Path(path).suffix.lower()

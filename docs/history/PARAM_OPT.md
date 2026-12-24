@@ -181,7 +181,7 @@ optimal_steps  = optimal_tokens / (batch × accum × seq_len)
 
 ## Phase 6 — Query-aware generation ✓
 
-Analyse the user's message text before generation and adjust generation defaults. Lower priority; can be done without UI changes via a pre-processing hook.
+Analyze the user's message text before generation and adjust generation defaults. Lower priority; can be done without UI changes via a pre-processing hook.
 
 | Heuristic | Condition | Action |
 |-----------|-----------|--------|

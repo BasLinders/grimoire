@@ -154,7 +154,7 @@ def test_no_context_prompt_is_identical_to_plain_sampling() -> None:
 
 def test_left_truncated_prompt_loses_its_store() -> None:
     """generate() keeps only the last max_seq_len ids; a prompt cut past its
-    <BOS><SEP> header has no recognisable context block."""
+    <BOS><SEP> header has no recognizable context block."""
     model = _tiny_model()
     long_prompt = [BOS_ID, SEP_ID] + [10] * 40 + [SEP_ID, USR_ID, *QUERY, AST_ID]
     knn = _RecordingKNNLM(_knn(bias=5.0))

@@ -60,7 +60,7 @@ class SwiGLUFeedForward(nn.Module):
     """
 
     def __init__(self, config: TransformerConfig) -> None:
-        """Initialise the three projection matrices.
+        """Initialize the three projection matrices.
 
         Args:
             config: Model configuration.  Uses ``d_model``, ``d_ff``,

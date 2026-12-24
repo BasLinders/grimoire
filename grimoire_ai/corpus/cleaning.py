@@ -19,7 +19,7 @@ class CleaningLevel(str, Enum):
     """Controls how aggressively extracted text is post-processed.
 
     Attributes:
-        MINIMAL:  Unicode normalisation and edge whitespace only.  Use when
+        MINIMAL:  Unicode normalization and edge whitespace only.  Use when
             you want to preserve structure — poetry, stat blocks, tables.
         STANDARD: MINIMAL plus collapsing of multiple blank lines and
             runs of spaces/tabs.  Good default for most prose sources.

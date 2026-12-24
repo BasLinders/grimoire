@@ -21,7 +21,7 @@ dedicated GPU path.
 
 > **For CUDA use, keep Python within the range PyTorch ships CUDA wheels for**
 > (currently up to 3.13). A newer Python still works CPU-only. See
-> [§1 — CUDA](#cuda-windows--linux-rtx-card) for a dedicated-venv workaround
+> [§1 — CUDA](#cuda-on-windows-or-linux-rtx-card) for a dedicated-venv workaround
 > if your default interpreter is too new. MPS has no such constraint — it
 > ships in the same PyPI `torch` wheel used for CPU, so there's no separate
 > version matrix to track.
@@ -38,7 +38,7 @@ cd grimoire
 pip install -e ".[dev]"
 ```
 
-### CUDA (Windows / Linux, RTX card)
+### CUDA on Windows or Linux (RTX card)
 
 Install PyTorch with CUDA 12.4 support **before** the package:
 
@@ -174,7 +174,7 @@ The `[ui]` install is required separately in `.venv-cuda` — the venv setup
 earlier only installed `.[dev]`, which does not include Gradio, so launching
 the UI without this step fails with a missing-`gradio` import.
 
-Behaviour once launched:
+Behavior once launched:
 
 | Tab | Device control | On CPU-launched UI |
 |---|---|---|
@@ -309,7 +309,7 @@ python -m grimoire_ai.corpus.ingest \
 
 ### Pre-process corpus for training
 
-The trainer expects a memory-mapped binary of token IDs. The preprocessing script tokenises raw text files and writes that binary.
+The trainer expects a memory-mapped binary of token IDs. The preprocessing script tokenizes raw text files and writes that binary.
 
 Expected directory layout:
 
@@ -332,7 +332,7 @@ python -m grimoire_ai.llm.data.preprocessing \
 What it does:
 
 - Trains a byte-level BPE vocabulary (16 384 tokens) if `bpe.json` does not exist
-- Tokenises every `.txt` file under `--input`
+- Tokenizes every `.txt` file under `--input`
 - Writes a single `int32` memory-mapped binary to `--output`
 
 ### Source-based sample weighting (optional)
@@ -404,7 +404,7 @@ All flags are optional. Defaults are tuned for a 4 GB VRAM GPU:
 
 | Flag | Default | Description |
 |---|---|---|
-| `--corpus` | `data/processed/corpus.bin` | Tokenised corpus binary |
+| `--corpus` | `data/processed/corpus.bin` | Tokenized corpus binary |
 | `--config` | — | Path to a JSON config file (see below) |
 | `--resume` | — | Checkpoint `.pt` to resume from |
 
@@ -565,7 +565,7 @@ semantically similar passages near each other in embedding space. As a
 result, the model's *own* pooled embeddings under-perform dedicated sentence
 encoders for retrieval. `scripts/retrieval/embed_tune.py` adds the missing signal with
 a short, self-supervised **contrastive** training pass that produces a small
-LoRA adapter specialised for embeddings — no labels and no domain-specific
+LoRA adapter specialized for embeddings — no labels and no domain-specific
 setup, so the same recipe works on any corpus of `.txt` files.
 
 ### Hard-negative batching
