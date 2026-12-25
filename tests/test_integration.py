@@ -80,7 +80,7 @@ def corpus_text() -> str:
 
 @pytest.fixture(scope="module")
 def corpus_bin(tmp_dir, vocab_path, corpus_text) -> str:
-    """Write a tokenised corpus binary for pre-training."""
+    """Write a tokenized corpus binary for pre-training."""
     enc = BytePairEncoder.load(vocab_path)
     tokens = enc.encode(corpus_text)
     path = str(tmp_dir / "corpus.bin")

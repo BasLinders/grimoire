@@ -33,7 +33,7 @@ Today the eval can't tell these apart, so Part 1 comes first.
    *correct* passage, and `saga_se_qa` gives another answer to the *same* question. There are no
    distractor passages and no examples where the context lacks the answer. So the model learns
    "the context is always right and always relevant", which is false at inference.
-4. **Decoding favours invention.** Temperature 0.8, top-k 50, and repetition penalty 1.3 on
+4. **Decoding favors invention.** Temperature 0.8, top-k 50, and repetition penalty 1.3 on
    generated tokens. The penalty discounts an entity name the second time it's needed, which
    pushes the model toward a substitute ("Fireball is a fireball spell, not a fireball spell").
 5. **Fabricated citations** such as "(PHB p. 268)" and "Dearing Game (PHB p.286)" appear in the
@@ -50,7 +50,7 @@ Today the eval can't tell these apart, so Part 1 comes first.
 Add to the A1 suite, computed per item from the stored responses:
 
 - **Supported-token rate.** Share of the answer's content tokens (numbers, dice expressions,
-  capitalised names, stemmed nouns, with the question's own words removed) that appear in the
+  capitalized names, stemmed nouns, with the question's own words removed) that appear in the
   injected context. Low means the model is inventing. Cheap, deterministic, no judge model.
 - **Number/dice precision.** Of the numbers and dice expressions in the answer (`+3`, `2d6`,
   `15 ft`, `CR 5`), the share that appear in the context or the gold answer. These are the
@@ -88,8 +88,8 @@ Run the suite three ways on the same items:
 | `retrieved` | what production retrieves | what users get |
 | `oracle` | the gold passage | the reader's ceiling |
 
-- `oracle` much better than `retrieved` → **retrieval is the bottleneck**, prioritise Part 2.
-- `oracle` barely better than `no_ctx` → **the reader is the bottleneck**, prioritise Part 4.
+- `oracle` much better than `retrieved` → **retrieval is the bottleneck**, prioritize Part 2.
+- `oracle` barely better than `no_ctx` → **the reader is the bottleneck**, prioritize Part 4.
 - Both gaps small → the eval or the model is the limit, and the cheap levers won't move it.
 
 This costs one eval run and decides where the next month goes. Do it before anything else.
@@ -103,7 +103,7 @@ Each item is measured by recall@1, recall@5 and MRR against A3's gold passages, 
 
 ### C6. BM25 instead of Jaccard ☐
 
-Jaccard on 4-gram sets ignores term rarity and favours short passages. BM25 is the standard
+Jaccard on 4-gram sets ignores term rarity and favors short passages. BM25 is the standard
 lexical baseline, it's a few dozen lines (or `rank_bm25`), and it's often a large recall jump over
 set overlap. Keep stemming. Recalibrate CRAG's thresholds afterwards, since they assume Jaccard
 scores.

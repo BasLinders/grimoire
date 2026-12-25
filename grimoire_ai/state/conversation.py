@@ -28,7 +28,7 @@ space is tight is:
      they do not fit
   3. Corpus context — fills whatever budget remains after history
 
-This prioritisation keeps conversation coherence (history) over factual
+This prioritization keeps conversation coherence (history) over factual
 grounding (corpus) under pressure — an acceptable trade-off because recent
 turns already carry domain vocabulary that the corpus would have provided.
 """
@@ -79,7 +79,7 @@ class ConversationState:
     """
 
     def __init__(self, max_turns: int = 20) -> None:
-        """Initialise an empty conversation.
+        """Initialize an empty conversation.
 
         Args:
             max_turns: Maximum number of past turns to keep.  Older turns

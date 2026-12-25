@@ -153,7 +153,7 @@ def _resolve_weight(path: Path, weight_rules: list[tuple[str, float]]) -> float:
 
     Rules are checked in the order given; the first pattern whose
     ``fnmatch`` matches ``path.name`` wins. Files matching no rule get the
-    neutral weight ``1.0`` — identical to today's unweighted behaviour.
+    neutral weight ``1.0`` — identical to today's unweighted behavior.
     """
     for pattern, weight in weight_rules:
         if fnmatch.fnmatch(path.name, pattern):
@@ -223,12 +223,12 @@ def preprocess(
             source before trusting the filter's drops.
         dedup: When ``True``, near-duplicate documents are detected with
             MinHash + LSH and only one representative of each duplicate cluster
-            is kept before tokenisation.  Requires loading all files into RAM.
+            is kept before tokenization.  Requires loading all files into RAM.
         dedup_threshold: Minimum estimated Jaccard similarity for two documents
             to be treated as near duplicates (only used when ``dedup`` is set).
         bpe_sample_size: Maximum number of files loaded into RAM for BPE
             vocabulary training.  A random sample is drawn when the corpus is
-            larger.  ``None`` loads all files (original behaviour).  Ignored
+            larger.  ``None`` loads all files (original behavior).  Ignored
             when ``vocab_path`` already exists and ``extend_vocab`` is False.
         extend_vocab: When ``True`` and ``vocab_path`` already exists, grow
             the existing vocabulary up to ``vocab_size`` by learning
@@ -236,7 +236,7 @@ def preprocess(
             using it unchanged.  Existing token ids are preserved exactly,
             so checkpoints trained against the old vocabulary remain valid —
             only the newly appended ids need fresh embedding rows.  This is
-            an explicit opt-in; the default behaviour (load as-is) is
+            an explicit opt-in; the default behavior (load as-is) is
             unchanged.  Ignored if ``vocab_size`` is not larger than the
             existing vocabulary.
         weight_rules: Optional list of ``(glob_pattern, weight)`` pairs used
@@ -244,7 +244,7 @@ def preprocess(
             ``[("rpg_*", 3.0), ("dnd_*", 3.0), ("gutenberg_*", 1.0)]``. Each
             file is matched against its filename by the first pattern that
             fits (``fnmatch``); unmatched files default to weight ``1.0`` —
-            identical to today's behaviour. This does *not* change the
+            identical to today's behavior. This does *not* change the
             token stream itself (no data is duplicated or dropped); it
             writes two small sidecar files next to ``output_path`` —
             ``<output>.doc_end_offsets.npy`` (cumulative end token-index of
@@ -254,10 +254,10 @@ def preprocess(
             ``WeightedRandomSampler`` (the same mechanism
             ``scripts/finetune/score_difficulty.py`` already uses for difficulty-based
             weighting). When ``None`` (default), no sidecar files are
-            written and behaviour is unchanged.
+            written and behavior is unchanged.
         on_progress: Optional callable invoked with a progress message string
             at each major step and during BPE merge iterations.  When
-            ``None`` messages are printed to stdout — existing CLI behaviour
+            ``None`` messages are printed to stdout — existing CLI behavior
             is unchanged.
 
     Returns:

@@ -7,8 +7,8 @@ Gate criteria (all must pass before moving to Phase 3):
 - Weight tying: embedding and output_head share the same tensor.
 - Config round-trips through to_dict / from_dict without loss.
 - Config save/load round-trips through JSON.
-- Model serialises and deserialises via torch.save / torch.load.
-- RMSNorm normalises correctly.
+- Model serializes and deserializes via torch.save / torch.load.
+- RMSNorm normalizes correctly.
 - RoPE tables have the expected shape and are stable across forward passes.
 - SwiGLU output shape is correct.
 - GQA output shape is correct with padding mask.
@@ -329,7 +329,7 @@ def test_weight_tying_survives_update(model: GrimoireTransformer, cfg: Transform
 
 
 def test_model_serialisation(model: GrimoireTransformer, cfg: TransformerConfig) -> None:
-    """Model must serialise and deserialise via torch.save / torch.load."""
+    """Model must serialize and deserialize via torch.save / torch.load."""
     input_ids = torch.randint(0, cfg.vocab_size, (1, 8))
     with torch.no_grad():
         logits_before = model(input_ids)

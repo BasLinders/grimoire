@@ -503,7 +503,7 @@ _LIGHT_VARS = {
 
 
 def _vars_to_js(d: dict) -> str:
-    """Serialise a {prop: value} dict as a JS object literal string."""
+    """Serialize a {prop: value} dict as a JS object literal string."""
     return "{" + ",".join(f'"{k}":"{v}"' for k, v in d.items()) + "}"
 
 

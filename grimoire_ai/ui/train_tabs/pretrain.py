@@ -1,4 +1,4 @@
-"""Pre-train tab: launch a pre-training run on a tokenised corpus binary."""
+"""Pre-train tab: launch a pre-training run on a tokenized corpus binary."""
 
 import threading
 from pathlib import Path

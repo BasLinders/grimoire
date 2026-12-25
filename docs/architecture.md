@@ -1,6 +1,6 @@
 # Architecture
 
-Component reference for Grimoire. The [README](../README.md) has the overview; this page has the
+Component reference for Grimoire. The [README](https://baslinders.github.io/grimoire/) has the overview; this page has the
 detail. What's planned or in progress lives in the [roadmap](roadmap.md).
 
 ## Retrieval today
@@ -45,7 +45,7 @@ most hallucinations come from; see [hallucination_plan.md](hallucination_plan.md
 | **LoRA / Adapter Fine-Tuning** | Rank-decomposition adapters fused into frozen attention projections (both GQA and MLA target sets); ~0.5% of parameters trained; each domain persona becomes a 2–5 MB `.lora` file, hot-swappable without reloading the base model; separate contrastive-embedding LoRA path for retrieval quality (`embed_tune.py`) |
 | **Inference Engine** | PromptBuilder (corpus → prompt), KV-cache autoregressive sampler with adaptive entropy temperature, `respond()`, `chat()`, `chat_stream()`, `embed()`, `build_semantic_corpus()`; optional int8 quantization |
 | **Constrained Decoding** | Opt-in logit-masking guards: a stat-block constraint restricting tokens after a recognized field label to well-formed continuations, and a repetition-loop guard that hard-bans the token that would extend an established exact repeat cycle (catches exact repeats only, not templated loops with varying content) |
-| **Scoped kNN-LM (experimental)** | Interpolates the model's next-token distribution with a nearest-neighbour distribution built from the retrieved passages, through a sampler logit hook (`InferenceEngine(knn_lm=...)`); gate fitted with `scripts/eval/fit_knn_gate.py`; off by default, go/no-go pending (roadmap C1). Design: [KNN_LM.md](KNN_LM.md) |
+| **Scoped kNN-LM (experimental)** | Interpolates the model's next-token distribution with a nearest-neighbor distribution built from the retrieved passages, through a sampler logit hook (`InferenceEngine(knn_lm=...)`); gate fitted with `scripts/eval/fit_knn_gate.py`; off by default, go/no-go pending (roadmap C1). Design: [KNN_LM.md](KNN_LM.md) |
 | **KV-Cache** | Caches K/V projections: O(n²) → O(1) per generation step; sliding-window truncation at `max_seq_len` |
 | **int8 Quantization** | `InferenceEngine(quantize=True)` replaces all Linear layers with dynamic int8 equivalents; ~4× smaller, faster on CPU; uses `torchao` when available, falls back to `torch.ao` |
 | **GGUF Export** | Binary GGUF v3 writer + CLI export a GQA checkpoint for llama.cpp deployment, optional Q4_K_M quantization; MLA checkpoints aren't supported yet (`NotImplementedError` — llama.cpp's tensor/metadata conventions for that architecture weren't verifiable without a real binary to test against) |
@@ -79,9 +79,9 @@ prompt. No shipped checkpoint or size preset uses it, MLA checkpoints can't be e
 yet, and checkpoints saved before `attention_type` existed load as GQA.
 
 Two more opt-in training-time additions, both off by default so unset configs reproduce earlier
-behaviour exactly: **multi-token prediction** (`n_predict` auxiliary heads, excluded from
+behavior exactly: **multi-token prediction** (`n_predict` auxiliary heads, excluded from
 `val_loss` so runs with and without it stay comparable) and **RETRO-style chunked
-cross-attention** (`retro_layers`, letting chosen blocks attend to retrieved neighbour chunks).
+cross-attention** (`retro_layers`, letting chosen blocks attend to retrieved neighbor chunks).
 
 ### Size presets
 
@@ -110,7 +110,7 @@ the GPU without them.
 - Zhang, B. & Sennrich, R. (2019). *Root Mean Square Layer Normalization*. NeurIPS.
 - Su, J. et al. (2021). *RoFormer: Enhanced Transformer with Rotary Position Embedding*. arXiv.
 - Shazeer, N. (2020). *GLU Variants Improve Transformer*. arXiv.
-- Ainslie, J. et al. (2023). *GQA: Training Generalised Multi-Query Transformer Models from Multi-Head Checkpoints*. EMNLP.
+- Ainslie, J. et al. (2023). *GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints*. EMNLP.
 - DeepSeek-AI (2024). *DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model*. arXiv:2405.04434. (MLA)
 - Borgeaud, S. et al. (2022). *Improving Language Models by Retrieving from Trillions of Tokens*. ICML. (RETRO)
 - Yan, S.-Q. et al. (2024). *Corrective Retrieval Augmented Generation*. arXiv:2401.15884. (CRAG)

@@ -1,14 +1,14 @@
 """Perplexity and bits-per-character evaluation on a corpus binary.
 
-Computes the mean cross-entropy over a held-out slice of a tokenised
+Computes the mean cross-entropy over a held-out slice of a tokenized
 corpus binary, then converts to perplexity and bits-per-character (BPC).
 
     BPC        = CE / ln(2)          (nats → bits)
     Perplexity = exp(CE)             (standard LM metric)
 
 Both metrics use the *token*-level cross-entropy, which is what the
-training loop minimises.  BPC is more corpus-agnostic because it
-normalises by token count rather than vocabulary size.
+training loop minimizes.  BPC is more corpus-agnostic because it
+normalizes by token count rather than vocabulary size.
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ def eval_perplexity(
     Args:
         model: A loaded ``GrimoireTransformer`` (training mode has no effect
             — the model is put into eval mode internally).
-        corpus_path: Path to the ``.bin`` tokenised corpus file.
+        corpus_path: Path to the ``.bin`` tokenized corpus file.
         seq_len: Sequence length used when constructing windows.
         batch_size: Micro-batch size for the eval loop.
         max_batches: Cap on the number of batches evaluated.  Set to 0 for

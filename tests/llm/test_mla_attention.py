@@ -9,7 +9,7 @@ numerically equivalent to a full forward pass without a cache.
 The second half of this file covers wiring MLA into
 ``TransformerBlock``/``GrimoireTransformer`` via
 ``TransformerConfig(attention_type="mla")``: full-model forward shape,
-causal masking, KV-cache equivalence, and serialisation, mirroring the
+causal masking, KV-cache equivalence, and serialization, mirroring the
 GQA-path tests in ``test_model.py``. It also checks that the default
 (``attention_type="gqa"``) is unchanged, and — the section most likely to
 hide a subtle bug — that LoRA adapters on ``w_uk``/``w_uv`` stay correct

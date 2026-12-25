@@ -54,7 +54,10 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    from grimoire_ai.llm.inference.engine import InferenceEngine
 
 
 @dataclass
@@ -130,7 +133,9 @@ class AgentRegistry:
                 return agent
         raise KeyError(f"No agent with display name '{display_name}'.")
 
-    def build_engine(self, key: str, quantize: bool = False, checkpoint: str | Path | None = None):
+    def build_engine(
+        self, key: str, quantize: bool = False, checkpoint: str | Path | None = None
+    ) -> InferenceEngine:
         """Instantiate and return an ``InferenceEngine`` for *key*.
 
         Loads the corpus from all ``corpus_dirs`` if present.  Paths are

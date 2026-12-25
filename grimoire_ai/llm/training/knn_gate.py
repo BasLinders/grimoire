@@ -30,12 +30,12 @@ Per answer position, ``collect_features`` caches just what the loss needs:
 The fused target log-prob is then
 ``log((1-λ)·p_lm(y) + λ·p_knn(y))`` with
 ``p_knn(y) = Σ_{hit} softmax(-D/T)``, which is exactly what ``fuse`` computes
-for the target column. ``fit_gate`` minimises its mean NLL over the cache
+for the target column. ``fit_gate`` minimizes its mean NLL over the cache
 with full-batch Adam: no model in the loop, so fitting takes seconds.
 
 Data hygiene (see ``docs/KNN_LM.md``)
 -------------------------------------
-Fit on examples the model was *not* fine-tuned on. On memorised examples the
+Fit on examples the model was *not* fine-tuned on. On memorized examples the
 LM already predicts the answer, so the gate learns to ignore the store. The
 quiz set is the test set and must never be used here.
 """
@@ -103,7 +103,7 @@ class GateFeatures:
 
 @torch.no_grad()
 def collect_features(
-    model,
+    model: torch.nn.Module,
     examples: list[GateExample],
     cfg: KNNConfig,
     device: "str | torch.device" = "cpu",
@@ -256,7 +256,7 @@ def fit_gate(
     lr: float = 0.05,
     on_progress: Optional[Callable[[str], None]] = None,
 ) -> LambdaGate:
-    """Fit gate weights + temperature by minimising mean fused NLL.
+    """Fit gate weights + temperature by minimizing mean fused NLL.
 
     Starts from ``LambdaGate.from_config(cfg)`` with the temperature
     calibrated to the median training distance, then runs full-batch Adam.
@@ -265,7 +265,7 @@ def fit_gate(
         f: Cached features.
         train_mask: ``(N,)`` positions to fit on.
         cfg: ``lam_max``, ``init_temperature`` and ``eps`` are used.
-        epochs: Full-batch optimisation steps.
+        epochs: Full-batch optimization steps.
         lr: Adam learning rate.
         on_progress: Optional callback for periodic loss lines.
 

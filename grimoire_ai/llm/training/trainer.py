@@ -6,20 +6,20 @@ Design decisions
 Optimizer: AdamW
     ``torch.optim.AdamW`` implements decoupled weight decay (Loshchilov &
     Hutter, 2019), which keeps the weight decay update separate from the
-    adaptive learning rate.  This is important for generalisation: the
-    original ``Adam + L2`` regularisation conflates weight decay with the
+    adaptive learning rate.  This is important for generalization: the
+    original ``Adam + L2`` regularization conflates weight decay with the
     gradient magnitude, causing large-gradient parameters to receive less
     decay than small-gradient ones.  AdamW fixes this.
 
     Weight decay is applied only to weight matrices (2-D parameters).
     Bias terms, RMSNorm scale vectors, and the embedding table receive
-    zero weight decay — regularising these can harm training stability.
+    zero weight decay — regularizing these can harm training stability.
 
 Learning rate schedule: linear warmup + cosine decay
     The learning rate starts at 0, increases linearly to ``peak_lr`` over
     ``warmup_steps`` steps, then follows a cosine curve down to
     ``min_lr = 0.1 × peak_lr``.  The warmup prevents large, noisy
-    gradient updates at initialisation when the loss landscape is steep.
+    gradient updates at initialization when the loss landscape is steep.
 
 Gradient clipping: max norm 1.0
     Clips the global gradient norm to 1.0 before every optimizer step.
@@ -209,7 +209,7 @@ class Trainer(CheckpointMixin):
         """Set up the trainer, optimizer, scheduler, and data loader.
 
         Args:
-            model: An initialised ``GrimoireTransformer``.  Will be moved
+            model: An initialized ``GrimoireTransformer``.  Will be moved
                 to ``device`` automatically.
             train_dataset: A ``TokenizedDataset`` (or any
                 ``torch.utils.data.Dataset`` returning ``(input_ids,
@@ -234,7 +234,7 @@ class Trainer(CheckpointMixin):
                 ``train_dataset``).  When provided, a validation loss is
                 computed periodically so train/val divergence (overfitting)
                 is visible.  When ``None`` (the default) no evaluation runs
-                and behaviour is unchanged.
+                and behavior is unchanged.
             eval_every: Run a validation pass every this many optimizer
                 steps.  ``0`` (the default) falls back to ``save_every`` so
                 eval lines up with checkpoints.  Ignored if ``val_dataset``
@@ -245,7 +245,7 @@ class Trainer(CheckpointMixin):
                 held-out sets while still giving a stable estimate.
             on_log: Optional callable invoked at each log interval with
                 ``(step: int, avg_loss: float, lr: float)``.  When ``None``
-                (the default) only stdout is used — existing behaviour is
+                (the default) only stdout is used — existing behavior is
                 unchanged.  The training UI registers a callback here to
                 stream live loss updates without polling stdout.
             on_save: Optional callable invoked each time a checkpoint is
@@ -265,7 +265,7 @@ class Trainer(CheckpointMixin):
                 found the hard way after a single fine-tune run left 133
                 checkpoints (~38GB) on disk when only the final one was
                 ever actually used. ``None`` (the default) keeps every
-                checkpoint, matching prior behaviour exactly. Only ever
+                checkpoint, matching prior behavior exactly. Only ever
                 deletes ``step_*.pt`` files in ``checkpoint_dir`` written by
                 this trainer — never ``swa.pt`` or anything else.
         """

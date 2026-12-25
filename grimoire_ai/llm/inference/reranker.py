@@ -69,7 +69,7 @@ def make_cross_encoder_score_fn(
     Returns:
         A callable ``(query, passages) -> list[float]`` returning one
         relevance score per passage, same order as ``passages``. Higher is
-        more relevant; scores are raw model logits, not normalised to any
+        more relevant; scores are raw model logits, not normalized to any
         fixed range.
 
     Raises:

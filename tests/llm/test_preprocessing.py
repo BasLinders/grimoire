@@ -57,7 +57,7 @@ def test_quality_filter_removes_junk_file_before_tokenising(tmp_path) -> None:
 
 def test_quality_filter_off_by_default_keeps_all_documents(tmp_path) -> None:
     """Without --quality-filter, even a document that would fail every rule
-    must still be tokenised -- the flag must be strictly opt-in."""
+    must still be tokenized -- the flag must be strictly opt-in."""
     corpus_dir = tmp_path / "corpus"
     corpus_dir.mkdir()
     (corpus_dir / "clean.txt").write_text(_CLEAN_TEXT, encoding="utf-8")

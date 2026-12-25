@@ -1,4 +1,4 @@
-"""Train a LoRA adapter that specialises GrimoireTransformer's own pooled
+"""Train a LoRA adapter that specializes GrimoireTransformer's own pooled
 embeddings for semantic retrieval, via contrastive learning.
 
 See grimoire_ai/llm/training/embed_tune.py for the losses and training loops.
@@ -14,7 +14,7 @@ passage (SimCSE) -- this only ever teaches "is this the same content", never
 
 Supervised (--qa-corpus-dir): trains on real (question, answer) pairs from a
 StackExchange-style Q&A corpus (grimoire_ai.llm.data.qa_pairs.load_qa_pairs),
-directly optimising the actual retrieval task instead of a same-passage
+directly optimizing the actual retrieval task instead of a same-passage
 proxy. Use this when real query/relevant-passage pairs are available --
 self-supervised training on the SAME corpus measurably underperforms it.
 

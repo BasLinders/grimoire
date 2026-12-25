@@ -74,7 +74,7 @@ class EarlyStopper:
 
     Attributes:
         patience: Number of consecutive non-improving evaluations tolerated
-            before signalling a stop.
+            before signaling a stop.
         best_loss: Lowest mean validation loss observed so far.
         num_bad_evals: Consecutive evaluations without a significant improvement.
     """
@@ -86,7 +86,7 @@ class EarlyStopper:
         alpha: float = 0.05,
         seed: int = 0,
     ) -> None:
-        """Initialise the stopper.
+        """Initialize the stopper.
 
         Args:
             patience: Consecutive non-improving evaluations tolerated before

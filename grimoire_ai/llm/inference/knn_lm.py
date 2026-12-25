@@ -233,7 +233,7 @@ class LambdaGate(nn.Module):
     should push it down. The mapping is a single linear layer + scaled
     sigmoid, so ``λ ∈ (0, lam_max)``.
 
-    Initialised with zero weights and bias ``-1``, i.e. a constant
+    Initialized with zero weights and bias ``-1``, i.e. a constant
     ``λ = lam_max · sigmoid(-1)`` (≈0.215 at ``lam_max=0.8``) until fitted.
 
     Also owns the kNN softmax temperature, stored as ``log_temp`` so it stays
@@ -331,7 +331,7 @@ def fuse(
     with tiny LM probability don't underflow.
 
     Args:
-        lm_logits: ``(B, vocab)`` LM logits or log-probs (re-normalised here
+        lm_logits: ``(B, vocab)`` LM logits or log-probs (re-normalized here
             either way).
         p_knn: ``(B, vocab)`` kNN probabilities.
         lam: ``(B,)`` interpolation weights.
@@ -361,7 +361,7 @@ def fused_logprobs(
         lm_logits: ``(B, vocab)`` LM logits for the next position.
         hidden: ``(B, dim)`` ``final_norm`` outputs at that position.
         store: The scoped store, or ``None``.
-        gate: Fitted (or freshly initialised) ``LambdaGate``.
+        gate: Fitted (or freshly initialized) ``LambdaGate``.
         cfg: kNN hyperparameters.
 
     Returns:
@@ -512,7 +512,7 @@ class KNNSession:
 
     @torch.no_grad()
     def prefill(
-        self, model, prompt_tensor: torch.Tensor
+        self, model: nn.Module, prompt_tensor: torch.Tensor
     ) -> tuple[torch.Tensor, list]:
         """Run the prompt pass, build the store, return rescored logits.
 

@@ -17,7 +17,7 @@ pair ``(2i, 2i+1)``, the rotation angle is ``m × θ_i`` where:
 Applying the rotation to Q and K before the dot-product means the
 attention score between position ``m`` and position ``n`` depends on
 their *relative* offset ``m - n`` rather than their absolute positions.
-This generalises better and uses zero extra parameters.
+This generalizes better and uses zero extra parameters.
 
 Implementation: represent the rotation via the closed-form formula
 
@@ -154,7 +154,7 @@ class GroupedQueryAttention(nn.Module):
     """
 
     def __init__(self, config: TransformerConfig) -> None:
-        """Initialise projections and precompute RoPE and causal mask buffers.
+        """Initialize projections and precompute RoPE and causal mask buffers.
 
         Args:
             config: Model configuration.
@@ -219,7 +219,7 @@ class GroupedQueryAttention(nn.Module):
             A tuple ``(output, present_kv)`` where:
             - ``output`` has shape ``(batch, seq_len, d_model)``.
             - ``present_kv`` is ``(k_full, v_full)`` when ``use_cache=True``,
-              or ``None`` otherwise.
+                or ``None`` otherwise.
         """
         batch, seq_len, _ = x.shape
         past_len = past_kv[0].shape[2] if past_kv is not None else 0

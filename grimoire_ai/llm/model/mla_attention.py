@@ -141,7 +141,7 @@ class MultiHeadLatentAttention(nn.Module):
     """
 
     def __init__(self, config: TransformerConfig) -> None:
-        """Initialise projections and precompute RoPE and causal mask buffers.
+        """Initialize projections and precompute RoPE and causal mask buffers.
 
         Args:
             config: Model configuration. ``mla_kv_latent_dim`` and
@@ -245,7 +245,7 @@ class MultiHeadLatentAttention(nn.Module):
         """Prefill/training path: expand K/V in full and run standard SDPA.
 
         No cache exists yet, so there is nothing to save by avoiding
-        expansion — this path favours the fused SDPA kernel instead.
+        expansion — this path favors the fused SDPA kernel instead.
         """
         batch, seq_len, _ = x.shape
         H, Dh = self.n_heads, self.head_dim

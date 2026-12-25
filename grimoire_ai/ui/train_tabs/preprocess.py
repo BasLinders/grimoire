@@ -14,7 +14,7 @@ def _parse_weight_patterns(text: str) -> Optional[list[tuple[str, float]]]:
     Blank lines and lines starting with ``#`` are ignored. Returns ``None``
     (not an empty list) when there are no usable rules, so callers can pass
     the result straight through to ``preprocess(weight_rules=...)`` and get
-    today's unweighted behaviour when the field is left blank.
+    today's unweighted behavior when the field is left blank.
     """
     if not text or not text.strip():
         return None

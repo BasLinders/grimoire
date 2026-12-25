@@ -28,7 +28,7 @@ _BLANK_RUNS = re.compile(r"\n{3,}")
 
 
 def _html_to_text(html: str) -> str:
-    """Strip HTML tags, decode entities, normalise whitespace."""
+    """Strip HTML tags, decode entities, normalize whitespace."""
     if not html:
         return ""
     text = BeautifulSoup(html, "html.parser").get_text(separator="\n")

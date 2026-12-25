@@ -95,7 +95,7 @@ def grimoire_to_gguf_name(sd_key: str) -> Optional[str]:
 
     Returns:
         The GGUF tensor name, or ``None`` if the tensor should not be exported
-        (RoPE buffers, attention mask, or any unrecognised key).
+        (RoPE buffers, attention mask, or any unrecognized key).
     """
     if any(sd_key.endswith(s) for s in _SKIP_SUFFIXES):
         return None
@@ -137,7 +137,7 @@ def _pad_to_align(n: int, alignment: int = GGUF_ALIGNMENT) -> int:
 # ---------------------------------------------------------------------------
 
 class GGUFWriter:
-    """Accumulates GGUF metadata and tensors, then serialises to disk.
+    """Accumulates GGUF metadata and tensors, then serializes to disk.
 
     Typical usage::
 
@@ -149,7 +149,7 @@ class GGUFWriter:
     """
 
     def __init__(self, dtype: str = "f16") -> None:
-        """Initialise an empty writer.
+        """Initialize an empty writer.
 
         Args:
             dtype: Default tensor dtype — ``"f16"`` (recommended) or ``"f32"``.

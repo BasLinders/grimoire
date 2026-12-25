@@ -25,7 +25,7 @@ Context encoding (Phase 4)
 ``QueryResult.next_token`` values are stemmed words (e.g. ``"grappl"``).
 They are joined with spaces and tokenized as plain text.  This is a
 lightweight but functional bridge: the retrieval signal informs generation
-even though the surface form is slightly normalised.
+even though the surface form is slightly normalized.
 
 Phase 5 enhancement: when the corpus stores original unstemmed excerpts in
 ``QueryResult``, pass them to ``PromptBuilder`` instead for richer context.
@@ -67,7 +67,7 @@ class PromptBuilder:
         tokenizer: BytePairEncoder,
         max_context_tokens: int = 512,
     ) -> None:
-        """Initialise the builder.
+        """Initialize the builder.
 
         Args:
             tokenizer: A trained ``BytePairEncoder``.  Must have a vocabulary

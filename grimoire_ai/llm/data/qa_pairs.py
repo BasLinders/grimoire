@@ -22,7 +22,7 @@ per block, blocks separated by ``---``):
 These are genuine question→answer relevance pairs — exactly the supervised
 signal a retrieval embedding model needs (and the signal self-supervised
 SimCSE-style training never provides). This module extracts them so embedding
-training can optimise the *actual* retrieval task ("does this passage answer
+training can optimize the *actual* retrieval task ("does this passage answer
 this query") rather than a same-passage proxy.
 
 The parser is deliberately tolerant: it keys off the ``#``/``##``/``---``
@@ -422,7 +422,7 @@ def qa_pair_to_finetune_example(
 
     Passing a *different* answer to the same question as ``context_pair``
     (see ``qa_pairs_to_finetune_examples``) breaks the context/assistant
-    overlap that the default same-source behaviour otherwise has -- without
+    overlap that the default same-source behavior otherwise has -- without
     it, ``context`` is always a superset-prefix of ``assistant``, which in
     practice taught the generator to echo/loop through whatever passage it's
     given at inference instead of extracting the answer from it.
@@ -484,7 +484,7 @@ def qa_pairs_to_finetune_examples(
     than its ``assistant`` (see ``_pick_context_pair``), so the model
     practices extracting the fact from an independent passage instead of
     echoing a near-duplicate of its own target. Questions with only one
-    answer fall back to the same-source behaviour (there is no independent
+    answer fall back to the same-source behavior (there is no independent
     text to draw ``context`` from).
 
     Args:

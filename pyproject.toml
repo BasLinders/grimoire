@@ -52,6 +52,12 @@ quantize = [
 stats = [
     "scipy>=1.10",
 ]
+# Documentation site, built with Zensical from mkdocs.yml.
+# `zensical serve` to preview; see .github/workflows/docs.yml for the CI build.
+docs = [
+    "zensical>=0.1.6",
+    "mkdocstrings-python>=1.12",
+]
 
 [tool.setuptools.packages.find]
 where = ["."]

@@ -6,22 +6,22 @@ pre-norm + residual pattern:
     x = x + Attention(RMSNorm(x))
     x = x + FFN(RMSNorm(x))
 
-Pre-norm (normalise before the sublayer, add the residual after)
+Pre-norm (normalize before the sublayer, add the residual after)
 -----------------------------------------------------------------
 The original "Attention is All You Need" paper used post-norm:
 ``LayerNorm(x + sublayer(x))``.  Post-norm is harder to train from
 scratch because the residual path passes through LayerNorm, which can
 produce large gradient magnitudes early in training.
 
-Pre-norm moves normalisation to the *input* of each sublayer.  The
-residual connection bypasses normalisation entirely, giving gradients a
+Pre-norm moves normalization to the *input* of each sublayer.  The
+residual connection bypasses normalization entirely, giving gradients a
 clean path from the output all the way to the embedding layer.  This
-makes training from random initialisation significantly more stable and
+makes training from random initialization significantly more stable and
 is used in GPT-2, Llama, and most modern decoder-only models.
 
 RMSNorm
 -------
-Root Mean Square Normalisation (Zhang & Sennrich, 2019) simplifies
+Root Mean Square Normalization (Zhang & Sennrich, 2019) simplifies
 LayerNorm by removing the mean-centering step.  For a vector ``x``:
 
     RMSNorm(x) = x / RMS(x) × γ
@@ -64,9 +64,9 @@ def _build_attention(config: TransformerConfig) -> nn.Module:
 
 
 class RMSNorm(nn.Module):
-    """Root Mean Square Layer Normalisation.
+    """Root Mean Square Layer Normalization.
 
-    Normalises along the last dimension using the RMS of the activations,
+    Normalizes along the last dimension using the RMS of the activations,
     then scales by a learned parameter vector ``weight`` of size ``d_model``.
     No bias or mean-centering is applied.
 
@@ -74,14 +74,14 @@ class RMSNorm(nn.Module):
         eps: Small constant added inside the square root for numerical
             stability.  Defaults to ``1e-6``.
         weight: Learned scale parameter of shape ``(d_model,)``,
-            initialised to ones.
+            initialized to ones.
     """
 
     def __init__(self, d_model: int, eps: float = 1e-6) -> None:
-        """Initialise RMSNorm.
+        """Initialize RMSNorm.
 
         Args:
-            d_model: Size of the last (feature) dimension to normalise.
+            d_model: Size of the last (feature) dimension to normalize.
             eps: Stability constant added to the RMS denominator.
         """
         super().__init__()
@@ -89,14 +89,14 @@ class RMSNorm(nn.Module):
         self.weight = nn.Parameter(torch.ones(d_model))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """Normalise ``x`` by its root mean square and rescale.
+        """Normalize ``x`` by its root mean square and rescale.
 
         Args:
-            x: Tensor of any shape; normalisation is applied over the
+            x: Tensor of any shape; normalization is applied over the
                 last dimension.
 
         Returns:
-            Normalised tensor of the same shape as ``x``.
+            Normalized tensor of the same shape as ``x``.
         """
         rms = x.pow(2).mean(dim=-1, keepdim=True).add(self.eps).sqrt()
         return (x / rms) * self.weight
@@ -131,7 +131,7 @@ class TransformerBlock(nn.Module):
     """
 
     def __init__(self, config: TransformerConfig, layer_idx: int = 0) -> None:
-        """Initialise one transformer block.
+        """Initialize one transformer block.
 
         Args:
             config: Model configuration passed through to the attention

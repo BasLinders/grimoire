@@ -7,7 +7,7 @@ Two generators are included:
                Mirrors the vocabulary and structure of D&D 5e sourcebooks.
 
   datascience — Concept explanations in a textbook / encyclopedia style:
-               algorithms, statistical concepts, ML methods, maths topics.
+               algorithms, statistical concepts, ML methods, math topics.
 
 Both generators write deterministic files so re-running is idempotent: each
 seed produces the same content and is skipped on subsequent runs.

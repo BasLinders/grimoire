@@ -1,7 +1,7 @@
 """Configuration dataclass for the GrimoireTransformer.
 
 All architectural hyperparameters live here so that a model can be fully
-reconstructed from a single serialised dict — important for checkpointing
+reconstructed from a single serialized dict — important for checkpointing
 and for ensuring that the tokenizer vocabulary size stays in sync with the
 embedding table.
 
@@ -14,7 +14,7 @@ the original GPT-2 design:
    slightly faster and equally stable (Zhang & Sennrich, 2019).
 2. **RoPE** (Rotary Position Embedding) instead of learned absolute
    positional embeddings — encodes relative position via rotation, no
-   extra parameters, generalises better within the training length
+   extra parameters, generalizes better within the training length
    (Su et al., 2021).
 3. **SwiGLU** feed-forward activation instead of GELU — a gated linear
    unit that consistently outperforms GELU at the same parameter budget
@@ -178,10 +178,10 @@ class TransformerConfig:
         return self.n_heads // self.n_kv_heads
 
     def to_dict(self) -> dict:
-        """Serialise the config to a plain Python dict.
+        """Serialize the config to a plain Python dict.
 
         Returns:
-            A dict with string keys and JSON-serialisable values.
+            A dict with string keys and JSON-serializable values.
         """
         return asdict(self)
 

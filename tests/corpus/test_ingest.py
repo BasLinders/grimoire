@@ -6,7 +6,7 @@ Gate criteria:
 - from_pdf: extracts text and markdown tables from a minimal PDF.
 - from_docx: extracts paragraph text from a minimal DOCX.
 - from_markdown: strips headings, bold, italic, links, code fences.
-- from_txt: returns file content unchanged (after normalisation).
+- from_txt: returns file content unchanged (after normalization).
 - from_file: dispatches correctly by extension.
 - from_file: raises ValueError for unsupported extensions.
 - from_directory: returns dict of {path: text} for supported files only.

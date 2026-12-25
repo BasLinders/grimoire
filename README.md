@@ -10,8 +10,9 @@ Grimoire is domain-agnostic. An **agent** is a named configuration in `agents.js
 checkpoint and generation defaults. The first agent is **Saga**, which covers Dungeons & Dragons
 5e rules, encounter mathematics, and probability.
 
-This is a learning project. Version and changes: [CHANGELOG.md](CHANGELOG.md). Plan of record:
-[docs/roadmap.md](docs/roadmap.md).
+This is a learning project. Documentation: [baslinders.github.io/grimoire](https://baslinders.github.io/grimoire/).
+Version and changes: [changelog](https://baslinders.github.io/grimoire/changelog/). Plan of record:
+the [roadmap](https://baslinders.github.io/grimoire/roadmap/).
 
 ## Current state
 
@@ -20,17 +21,17 @@ This is a learning project. Version and changes: [CHANGELOG.md](CHANGELOG.md). P
 - **Saga's retrieval is lexical** (Jaccard on stemmed 4-grams, with CRAG filtering) when built
   from `agents.json`. Retrieval with the model's own embeddings is built and is the default in the
   CLI and chat UI, but isn't yet good enough to replace the lexical path, and Saga's semantic index
-  needs a rebuild. Details: [docs/architecture.md](docs/architecture.md#retrieval-today).
+  needs a rebuild. Details: [architecture](https://baslinders.github.io/grimoire/architecture/#retrieval-today).
 - **Saga makes things up on domain facts**, as a 25M model will, mostly when retrieval misses or
-  is ignored. The plan for that is [docs/hallucination_plan.md](docs/hallucination_plan.md).
+  is ignored. The plan for that is [hallucination plan](https://baslinders.github.io/grimoire/hallucination_plan/).
 - **Evaluation:** a pinned suite with committed baseline files and paired comparisons
-  ([docs/eval_baseline.md](docs/eval_baseline.md)). The quiz has 49 items, so only differences
+  ([eval suite design](https://baslinders.github.io/grimoire/eval_baseline/)). The quiz has 49 items, so only differences
   of about 18 points or more are detectable.
 
 ## Quickstart
 
 Requires Python 3.10 or newer. For CUDA and Apple Silicon setup, see
-[docs/setup-training.md](docs/setup-training.md).
+[training setup guide](https://baslinders.github.io/grimoire/setup-training/).
 
 ```bash
 pip install -e ".[ui]"
@@ -56,7 +57,7 @@ grimoire-chat-ui        # http://localhost:7861
 
 The seed corpus is enough to run the pipeline, and far smaller than production's. Rebuilding the
 full corpus (scrapers, dedup, source weighting) and the production fine-tune data is described in
-[docs/setup-training.md](docs/setup-training.md).
+[training setup guide](https://baslinders.github.io/grimoire/setup-training/).
 
 ## How it works
 
@@ -95,7 +96,7 @@ turns go first, then the context is trimmed; the current query is always kept.
 | Data | Scrapers (Open5e, 5etools, Gutenberg, Stack Exchange RPG, Fandom wikis, Wikipedia and more), MinHash dedup, quality filter, EntiGraph synthesis, fine-tune data builders and dehedging |
 | Evaluation | Perplexity, retrieval hit rate, keyword and token-F1 quiz; pinned baseline suite with paired statistics |
 
-Every component, the presets and the training details: [docs/architecture.md](docs/architecture.md).
+Every component, the presets and the training details: [architecture](https://baslinders.github.io/grimoire/architecture/).
 
 ## Usage
 
@@ -151,14 +152,14 @@ Both need the `ui` extra.
 
 | Command | Does |
 |---|---|
-| `grimoire-preprocess` | Train or extend the tokenizer, tokenise a corpus, quality filter, source weights (`--weight-pattern`) |
+| `grimoire-preprocess` | Train or extend the tokenizer, tokenize a corpus, quality filter, source weights (`--weight-pattern`) |
 | `grimoire-train` / `grimoire-finetune` | Pre-train / fine-tune (`--resume` resizes a checkpoint for a grown vocabulary) |
 | `python -m grimoire_ai.corpus.ingest --source <url, file or dir> --output data/raw/` | Ingest web pages, PDF, DOCX, Markdown (PDF, DOCX and HTML parsing need the `scraper` extra) |
 | `python scripts/eval/baseline.py run --agent saga` | Pinned eval suite; `compare` for a paired delta table |
 | `python scripts/eval/evaluate.py` | Single eval runs (perplexity, retrieval, quiz) |
 
 Each `grimoire-*` command is also `python -m <module>`. The scripts in `scripts/` are run directly;
-their layout is in [scripts/README.md](scripts/README.md).
+their layout is in [scripts/README.md](https://github.com/BasLinders/grimoire/blob/main/scripts/README.md).
 
 Optional extras: `ui`, `scraper`, `scraper-ocr`, `encoder` (MiniLM / MPNet / reranker), `quantize`
 (torchao), `stats` (scipy for the math tool), `dev`.
@@ -177,7 +178,7 @@ docker compose up --build
 
 Mount `data/`, `checkpoints/` and `agents.json` from the host (as `docker-compose.yml` does) so
 they survive rebuilds. For CUDA, see the comments at the top of the `Dockerfile`. More:
-[docs/setup-inference.md](docs/setup-inference.md).
+[inference setup guide](https://baslinders.github.io/grimoire/setup-inference/).
 
 ### GGUF (llama.cpp)
 
@@ -201,18 +202,25 @@ pytest
 CI runs on Linux. On Windows, some tests fail locally on temp-file permissions (roadmap E5).
 
 - **Pull requests:** conventional titles (`feat(scope): ...`), checked by CI. A user-visible change
-  adds a fragment in `changes/` (see [changes/README.md](changes/README.md)). Every PR updates
-  [docs/roadmap.md](docs/roadmap.md).
+  adds a fragment in `changes/` (see
+  [changes/README.md](https://github.com/BasLinders/grimoire/blob/main/changes/README.md)). Every
+  PR updates the [roadmap](https://baslinders.github.io/grimoire/roadmap/).
+- **Docs:** the [documentation site](https://baslinders.github.io/grimoire/) is built from
+  `docs/`, this README, the changelog and the docstrings, with Zensical. Every PR builds it and
+  fails on broken links and on docstrings the API reference can't parse; `main` publishes it. Preview
+  locally with `pip install -e ".[docs]"` and `zensical serve`. A new page needs a line in the
+  `nav` of `mkdocs.yml`. Docs and docstrings use American English.
 - **Model changes** are measured with the pinned eval suite against production's baseline file in
   `evals/baselines/`.
-- **More docs:** [setup-training.md](docs/setup-training.md),
-  [setup-inference.md](docs/setup-inference.md), [useful_commands.md](docs/useful_commands.md),
-  [known_bugs.md](docs/known_bugs.md), design notes in [docs/](docs/), superseded plans in
-  [docs/history/](docs/history/).
+- **More docs:** [training setup](https://baslinders.github.io/grimoire/setup-training/),
+  [inference setup](https://baslinders.github.io/grimoire/setup-inference/),
+  [useful commands](https://baslinders.github.io/grimoire/useful_commands/),
+  [known bugs](https://baslinders.github.io/grimoire/known_bugs/), and the design notes and
+  superseded plans on the [documentation site](https://baslinders.github.io/grimoire/).
 
 ## References
 
-Technical references for the components are in [docs/architecture.md](docs/architecture.md#references).
+Technical references for the components are in [architecture](https://baslinders.github.io/grimoire/architecture/#references).
 
 - Granville, V. (2026). *LLMs Without Deep Neural Networks — New Architecture, Benefits & Case Study*. BondingAI.io.
 - Granville, V. (2026). *No-Blackbox, Secure, Efficient AI and XLLM Solutions*. MLT.

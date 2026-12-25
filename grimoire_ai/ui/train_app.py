@@ -11,7 +11,7 @@ Preprocess
     pre-training.  Run this once before the Pre-train tab.
 
 Pre-train
-    Launch a pre-training run on a tokenised corpus binary.  Hyperparameters
+    Launch a pre-training run on a tokenized corpus binary.  Hyperparameters
     mirror the defaults in ``grimoire.llm.training.train``.  Loss is streamed
     live via the ``Trainer.on_log`` callback — no stdout polling.
 

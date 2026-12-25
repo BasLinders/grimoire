@@ -1,0 +1,75 @@
+name: Docs
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+# One deployment at a time; a newer push supersedes a queued one.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  # Builds on every PR and push. `zensical build --strict` fails on broken
+  # links between pages; tools/check_site_links.py fails on the links strict
+  # mode doesn't see (README and changelog snippets, absolute site URLs, links
+  # to files outside docs/); tools/check_docstrings.py fails on docstrings the
+  # API reference can't parse.
+  build:
+    name: Build site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install docs dependencies
+        # The docs extra only; mkdocstrings reads the source statically, so
+        # the runtime dependencies (torch etc.) are not needed.
+        run: |
+          python -m pip install --upgrade pip
+          pip install "zensical>=0.1.6" "mkdocstrings-python>=1.12"
+
+      - name: Check docstrings
+        run: python tools/check_docstrings.py
+
+      - name: Build
+        run: zensical build --strict --clean
+
+      - name: Check links
+        run: python tools/check_site_links.py
+
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  # Publishes main to GitHub Pages. Requires Settings -> Pages -> Source:
+  # "GitHub Actions".
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

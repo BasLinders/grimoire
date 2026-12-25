@@ -6,7 +6,7 @@ UTF-8 bytes (represented as single characters after a byte-to-char mapping),
 each merge step replaces the most common adjacent pair with a new symbol.
 After ``vocab_size - n_special`` merges the vocabulary is complete.
 
-Using byte-level pre-tokenisation makes the encoder lossless: every possible
+Using byte-level pre-tokenization makes the encoder lossless: every possible
 byte sequence can be represented exactly, with no unknown tokens.  This is
 important for domain text that contains dice notation (``2d6+3``), math
 symbols, and D&D shorthand (``DC 15``, ``+2 longsword``).
@@ -81,7 +81,7 @@ class BytePairEncoder:
     """
 
     def __init__(self) -> None:
-        """Initialise an untrained encoder."""
+        """Initialize an untrained encoder."""
         self.vocab_size: int = 0
         self._encoder: dict[str, int] = {}
         self._decoder: dict[int, str] = {}
@@ -107,7 +107,7 @@ class BytePairEncoder:
         """Learn BPE merge rules from a list of raw text strings.
 
         The training procedure is:
-        1. Pre-tokenise each text into words (using the GPT-2 word-split
+        1. Pre-tokenize each text into words (using the GPT-2 word-split
            pattern) and convert each word to a sequence of base byte
            characters.
         2. Count the frequency of every word form across the corpus.
@@ -213,7 +213,7 @@ class BytePairEncoder:
         so checkpoints trained against the old vocabulary stay valid: their
         embedding rows can be copied straight into a model with the larger
         vocab_size, with only the newly appended ids needing fresh (randomly
-        initialised) rows.
+        initialized) rows.
 
         This is an explicit opt-in alternative to retraining from scratch.
         It produces a slightly different (and very slightly worse) merge
@@ -386,12 +386,12 @@ class BytePairEncoder:
         return ids
 
     def _encode_word(self, word: str) -> list[int]:
-        """Encode a single pre-tokenised word to a list of BPE ids.
+        """Encode a single pre-tokenized word to a list of BPE ids.
 
         Converts the word to its base byte-character symbols, then greedily
         applies merges: at each step the adjacent pair with the lowest merge
         rank (the highest-priority learned merge) is combined, repeating until
-        no adjacent pair has a known merge rule. The result is memoised in
+        no adjacent pair has a known merge rule. The result is memoized in
         ``self._word_cache`` because the same words recur constantly during
         corpus preprocessing.
 
@@ -557,7 +557,7 @@ class BytePairEncoder:
             path: File path to read. Must be a file written by ``save``.
 
         Returns:
-            A fully initialised ``BytePairEncoder`` ready to encode and
+            A fully initialized ``BytePairEncoder`` ready to encode and
             decode text.
 
         Raises:

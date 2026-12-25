@@ -87,7 +87,7 @@ def test_filter_upper_boundary_score_is_correct() -> None:
 
 def test_equal_thresholds_collapse_ambiguous_zone() -> None:
     """lower_threshold == upper_threshold is legal -- no Ambiguous zone,
-    equivalent to the old single-cutoff behaviour."""
+    equivalent to the old single-cutoff behavior."""
     results = [_make_result(0.5, "above"), _make_result(0.4, "below")]
     filtered = CragFilter(lower_threshold=0.5, upper_threshold=0.5).filter(results)
     assert [r.excerpt for r in filtered] == ["above"]

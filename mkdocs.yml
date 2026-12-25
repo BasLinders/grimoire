@@ -1,0 +1,95 @@
+site_name: Grimoire
+site_description: A small language model and retrieval engine built from scratch, with Saga, a D&D 5e assistant
+site_url: https://baslinders.github.io/grimoire/
+repo_url: https://github.com/BasLinders/grimoire
+repo_name: grimoire
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle: {icon: material/brightness-7, name: Switch to dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle: {icon: material/brightness-4, name: Switch to light mode}
+
+nav:
+  - Home: index.md
+  - Architecture: architecture.md
+  - Setup:
+      - Training: setup-training.md
+      - Inference: setup-inference.md
+      - Useful commands: useful_commands.md
+      - Developer tools: tools.md
+  - API reference:
+      - Overview: reference/index.md
+      - grimoire_ai.agents.registry: reference/agents.md
+      - grimoire_ai.llm.inference.engine: reference/engine.md
+      - grimoire_ai.state.conversation: reference/conversation.md
+      - grimoire_ai.llm.model: reference/model.md
+      - grimoire_ai.llm.tokenizer: reference/tokenizer.md
+      - grimoire_ai.corpus: reference/corpus.md
+      - grimoire_ai.llm.eval.baseline: reference/baseline.md
+  - Plans and design notes:
+      - Roadmap: roadmap.md
+      - Cutting hallucinations: hallucination_plan.md
+      - Pinned eval suite (A1): eval_baseline.md
+      - Scoped kNN-LM and best-of-N (C1): KNN_LM.md
+      - Corpus index memory scaling (C3): corpus_index_scaling.md
+      - Known bugs: known_bugs.md
+  - History:
+      - Phase plan: history/PLAN.md
+      - Architecture optimization: history/architecture_optimization.md
+      - Inference optimization: history/inference_optimization.md
+      - Training throughput: history/speed_optimization.md
+      - Corpus expansion: history/expansion_PLAN.md
+      - Training resume plan: history/training_PLAN.md
+      - Parameter auto-detection: history/PARAM_OPT.md
+      - Session handoff (2026-08-25): history/SESSION_HANDOFF.md
+  - Changelog: changelog.md
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [.]
+          options:
+            members_order: source
+            filters: public
+            show_submodules: false
+            show_root_heading: true
+            show_root_full_path: true
+            show_source: true
+            show_signature_annotations: true
+            separate_signature: true
+            signature_crossrefs: true
+            docstring_style: google
+            docstring_section_style: table
+            merge_init_into_class: true
+            show_if_no_docstring: true
+            heading_level: 2
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.snippets:
+      check_paths: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format

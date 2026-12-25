@@ -232,7 +232,7 @@ def test_repetition_penalty_reduces_repeats() -> None:
 
 
 def test_apply_repetition_penalty_matches_per_token_loop() -> None:
-    """The vectorised helper must produce the exact same result as looping
+    """The vectorized helper must produce the exact same result as looping
     over set(generated) and scaling each token's logit individually."""
     torch.manual_seed(0)
     logits = torch.randn(50)

@@ -123,7 +123,7 @@ def test_exact_repeat_still_bans_at_ratio_below_one() -> None:
 def test_default_ratio_ignores_templated_loop() -> None:
     """Baseline: at the default ratio=1.0, a cycle that differs at even one
     position (the varying "slot") is never flagged -- this is the exact
-    behaviour docs/known_bugs.md described as missing."""
+    behavior docs/known_bugs.md described as missing."""
     guard = RepetitionLoopGuard(max_repeats=3, max_period=4)
     # Two cycles of ["CR", "=", <value>, "."] with only the value (index 2)
     # varying: ids 1="CR", 2="=", 3="10", 4="14", 5=".".

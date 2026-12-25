@@ -50,7 +50,7 @@ def compile_forward_model(model: torch.nn.Module, device: str, compile_mode: Opt
     On CUDA this is ``torch.compile(model)``; everywhere else it is ``model``
     itself. Callers keep ``model`` (not the returned handle) for state dicts.
 
-    torch.compile() traces the model graph and emits optimised CUDA
+    torch.compile() traces the model graph and emits optimized CUDA
     kernels (operator fusion, reduced memory traffic).  Falls back
     silently on CPU or if compilation is unavailable.
 

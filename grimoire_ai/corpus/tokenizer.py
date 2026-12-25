@@ -29,7 +29,7 @@ class GrimoireTokenizer:
     """
 
     def __init__(self, n: int = 4) -> None:
-        """Initialise the tokenizer with a given n-gram window size.
+        """Initialize the tokenizer with a given n-gram window size.
 
         Args:
             n: Number of stemmed tokens per multi-token. Must be a positive

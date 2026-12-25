@@ -52,7 +52,7 @@ def save_checkpoint(
         optimizer: The ``AdamW`` optimizer instance.
         scheduler: The LR scheduler instance.
         step: Current global training step (number of optimizer updates).
-        config_dict: The ``TransformerConfig`` serialised with
+        config_dict: The ``TransformerConfig`` serialized with
             ``config.to_dict()``.  Embedded so the model can be
             reconstructed from the checkpoint alone.
         train_loss: Most recent training loss value, stored for reference.
@@ -81,9 +81,9 @@ def resize_checkpoint_vocab(ckpt: dict, new_vocab_size: int) -> dict:
     Lets ``--resume`` work after the BPE vocabulary has been extended (see
     ``BytePairEncoder.extend``) instead of requiring a full retrain. Existing
     rows are copied verbatim — the ids they represent keep their learned
-    meaning exactly — and the newly added rows are randomly initialised with
+    meaning exactly — and the newly added rows are randomly initialized with
     the same ``std=0.02`` scheme ``GrimoireTransformer._init_weights`` uses,
-    so they look like any other freshly-initialised weight to the optimizer.
+    so they look like any other freshly-initialized weight to the optimizer.
 
     ``embedding._embed.weight`` and ``output_head.weight`` are weight-tied,
     so both keys are present in ``state_dict()`` and both are resized

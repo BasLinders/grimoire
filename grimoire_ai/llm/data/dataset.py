@@ -62,7 +62,7 @@ class TokenizedDataset(Dataset):
         end: Optional[int] = None,
         regions: Optional[list[tuple[int, int]]] = None,
     ) -> None:
-        """Initialise the dataset from a binary corpus file.
+        """Initialize the dataset from a binary corpus file.
 
         Args:
             corpus_path: Path to the ``.bin`` file written by

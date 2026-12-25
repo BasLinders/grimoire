@@ -10,7 +10,7 @@ docs/history/training_PLAN.md motivate this:
 - **Invented CR/XP values**: nothing stops a fine-tuned model from emitting
   a Challenge Rating or XP number that isn't a real SRD value, or an
   Armor Class that's nonsensically large. ``StatBlockConstraint`` detects
-  when generation has just emitted a recognised stat-block field label
+  when generation has just emitted a recognized stat-block field label
   (e.g. "Challenge Rating:") and restricts the tokens that can follow to
   ones that keep the value a well-formed prefix for that field — not by
   making the model *know* the right number, but by making it structurally
@@ -103,7 +103,7 @@ class RepetitionLoopGuard:
                 that must match across all ``max_repeats - 1`` prior
                 cycles before a loop is considered established. ``1.0``
                 (default) requires every position to match — the original
-                exact-repeat behaviour. Lower it (e.g. ``0.6``) to also
+                exact-repeat behavior. Lower it (e.g. ``0.6``) to also
                 catch templated loops where some positions legitimately
                 vary cycle to cycle. Must be in ``(0.0, 1.0]``.
 
@@ -272,7 +272,7 @@ class ChallengeRatingGrammar(ValueGrammar):
 
 @dataclass
 class FieldSpec:
-    """One recognised stat-block field: how to spot it, and its value grammar.
+    """One recognized stat-block field: how to spot it, and its value grammar.
 
     Attributes:
         label_pattern: Compiled regex matched against generated text
@@ -326,7 +326,7 @@ _TERMINATORS: tuple[str, ...] = (" ", "\n", ",", ")", ".", ":", ";")
 class StatBlockConstraint:
     """Token-level grammar constraint for D&D stat-block numeric fields.
 
-    Detects when generated text has just emitted a recognised field label
+    Detects when generated text has just emitted a recognized field label
     and, while that field's value is being generated, masks every
     next-token candidate that would make the value stop looking like a
     well-formed value for that field. The constraint self-releases the
@@ -412,7 +412,7 @@ class StatBlockConstraint:
 
         Uses ``preview_pending()`` (not just the committed text) so the
         result matches ``decode()``'s own eager ``errors="replace"``
-        behaviour exactly, including its "self-correcting" quirk where a
+        behavior exactly, including its "self-correcting" quirk where a
         multi-byte character still mid-sequence previews as a placeholder on
         one call and then resolves to the real character once completed on
         a later call -- ``_active_field``'s regex matching needs to see

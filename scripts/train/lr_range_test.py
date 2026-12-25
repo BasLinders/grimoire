@@ -82,7 +82,7 @@ def run_lr_range_test(
     """Run the LR sweep and return the recorded curve and a suggested LR.
 
     Args:
-        corpus_path: Path to the tokenised ``.bin`` corpus.
+        corpus_path: Path to the tokenized ``.bin`` corpus.
         model_config: ``TransformerConfig`` kwargs for the throwaway model.
         min_lr: Starting (smallest) learning rate.
         max_lr: Ending (largest) learning rate.

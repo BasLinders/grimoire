@@ -26,7 +26,7 @@ that ``GrimoireCorpus.query`` returns, so it can be passed to
 Pipeline
 --------
 1. ``add_text`` chunks each document into passages and queues them.
-2. ``index`` embeds every queued passage in batches and L2-normalises the
+2. ``index`` embeds every queued passage in batches and L2-normalizes the
    vectors so cosine similarity reduces to a dot product.
 3. ``query`` embeds the query, dots it against the passage matrix, and
    returns the ``top_k`` highest-scoring passages as ``QueryResult`` objects.
@@ -46,6 +46,8 @@ import torch.nn.functional as F
 from grimoire_ai.corpus.corpus import QueryResult
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from grimoire_ai.llm.inference.rag_index import RagIndex
 
 # ---------------------------------------------------------------------------
@@ -63,7 +65,7 @@ def make_external_embed_fn(model_name: str) -> Callable[[list[str]], torch.Tenso
     """Return an ``embed_fn`` backed by a sentence-transformers model.
 
     The returned callable has the same signature as ``InferenceEngine.embed``:
-    it accepts a list of strings and returns an L2-normalised
+    it accepts a list of strings and returns an L2-normalized
     ``(n, d_model)`` float tensor on CPU.  It can be passed directly to
     ``SemanticRetriever`` as ``embed_fn``.
 
@@ -76,7 +78,7 @@ def make_external_embed_fn(model_name: str) -> Callable[[list[str]], torch.Tenso
             ``"all-MiniLM-L6-v2"``.
 
     Returns:
-        A callable ``(list[str]) -> Tensor`` that embeds texts as L2-normalised
+        A callable ``(list[str]) -> Tensor`` that embeds texts as L2-normalized
         CPU float tensors of shape ``(n, hidden_size)``.
 
     Raises:
@@ -167,7 +169,7 @@ class SemanticRetriever:
     """Cosine-similarity retrieval over corpus passages using model embeddings.
 
     Build one by passing an ``embed_fn`` that maps a list of strings to an
-    L2-normalised ``(n, d_model)`` tensor — ``InferenceEngine.embed`` provides
+    L2-normalized ``(n, d_model)`` tensor — ``InferenceEngine.embed`` provides
     exactly this. Ingest documents with ``add_text``, call ``index`` once to
     embed them, then ``query`` repeatedly.
 
@@ -180,11 +182,11 @@ class SemanticRetriever:
         embed_fn: Callable[[list[str]], torch.Tensor],
         chunk_chars: int = _CHUNK_CHARS,
     ) -> None:
-        """Initialise an empty retriever.
+        """Initialize an empty retriever.
 
         Args:
             embed_fn: Callable that embeds a list of texts into an
-                L2-normalised ``(n, d_model)`` float tensor on CPU. Normally
+                L2-normalized ``(n, d_model)`` float tensor on CPU. Normally
                 ``InferenceEngine.embed``.
             chunk_chars: Target passage size passed to ``chunk_text``.
         """
@@ -287,7 +289,7 @@ class SemanticRetriever:
 
         Embeds the query with the same ``embed_fn``, computes cosine
         similarity against every indexed passage (a single matrix-vector
-        product, since all vectors are L2-normalised), and returns the
+        product, since all vectors are L2-normalized), and returns the
         highest-scoring passages.
 
         Args:
@@ -297,7 +299,7 @@ class SemanticRetriever:
         Returns:
             A list of ``QueryResult`` objects sorted by descending cosine
             score. ``multi_token`` is an empty tuple and ``next_token`` is
-            ``None`` — those fields are artefacts of the lexical index and
+            ``None`` — those fields are artifacts of the lexical index and
             carry no meaning for semantic retrieval; ``excerpt`` holds the
             passage and is what ``PromptBuilder`` consumes. Returns an empty
             list when nothing has been indexed.
@@ -437,7 +439,7 @@ class SemanticRetriever:
 
     def save_index(
         self,
-        dir_path,
+        dir_path: "str | Path",
         source_hashes: Optional[dict] = None,
         build_faiss: bool = True,
     ) -> None:
@@ -476,7 +478,7 @@ class SemanticRetriever:
     @classmethod
     def from_index(
         cls,
-        dir_path,
+        dir_path: "str | Path",
         embed_fn: Callable[[list[str]], torch.Tensor],
     ) -> "SemanticRetriever":
         """Restore a retriever from a persistent :class:`~grimoire_ai.llm.inference.rag_index.RagIndex` directory.

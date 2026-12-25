@@ -27,7 +27,7 @@ on a roughly [0, 1] or [-1, 1] scale:
   - ``GrimoireCorpus`` (lexical): Jaccard similarity, [0, 1].
   - ``SemanticRetriever``: cosine similarity, [-1, 1].
   - A ``Reranker`` (see ``reranker.py``), if attached: raw cross-encoder
-    logits, NOT normalised to any fixed range -- these defaults are not
+    logits, NOT normalized to any fixed range -- these defaults are not
     meaningful there, and there is currently no automatic rescaling.
     Pick thresholds appropriate to the specific cross-encoder model in use
     when combining CragFilter with a reranker, rather than trusting the
@@ -68,7 +68,7 @@ class CragFilter:
                 Defaults to 0.3, matching typical published thresholds for
                 similarity scores on a roughly [0, 1]/[-1, 1] scale -- see
                 the module docstring for when this default does not apply
-                (a reranker's raw, unnormalised logits).
+                (a reranker's raw, unnormalized logits).
             upper_threshold: Passages scoring at or above this are treated
                 as confidently correct. Defaults to 0.7, same caveat as
                 ``lower_threshold``.
@@ -94,7 +94,7 @@ class CragFilter:
         handling of the ambiguous case (there, an ambiguous passage is
         combined with a corrective web search; Grimoire has no web-search
         fallback). Demoting relies on ``PromptBuilder``'s existing
-        behaviour instead: it joins context in list order and trims excess
+        behavior instead: it joins context in list order and trims excess
         from the right, so a demoted passage is the first to be dropped
         if the token budget is tight, but still included when there's room
         — the same "included, but lower priority" outcome without needing

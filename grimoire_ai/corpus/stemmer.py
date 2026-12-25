@@ -35,7 +35,7 @@ class GrimoireStemmer:
     _TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9&\-']*")
 
     def __init__(self) -> None:
-        """Initialises the GrimoireStemmer with a Porter stemmer instance."""
+        """Initializes the GrimoireStemmer with a Porter stemmer instance."""
         self._stemmer = PorterStemmer()
         # NLTK's PorterStemmer is pure Python and re-derives the same suffix
         # rules on every call. Natural-language text is highly Zipfian — a

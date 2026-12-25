@@ -8,7 +8,7 @@ Public API:
     GrimoireCorpus: The main class — add text, query results.
 
 Internal modules (not imported directly in normal usage):
-    stemmer:   GrimoireStemmer — tokenises and stems raw text.
+    stemmer:   GrimoireStemmer — tokenizes and stems raw text.
     tokenizer: GrimoireTokenizer — builds n-gram tuples from stemmed tokens.
     index:     CorpusIndex / IndexEntry — the hash-map store.
 """

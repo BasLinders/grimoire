@@ -20,7 +20,7 @@ auxiliary signal augments rather than dominates the primary objective.
 ``evaluate()`` deliberately does NOT include the MTP term: ``val_loss``
 stays pure next-token cross-entropy so it's directly comparable across
 MTP-enabled and MTP-disabled runs, and so early stopping/checkpoint
-selection isn't skewed by an auxiliary term nobody is optimising for at
+selection isn't skewed by an auxiliary term nobody is optimizing for at
 inference time.
 """
 

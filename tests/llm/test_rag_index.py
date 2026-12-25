@@ -25,7 +25,7 @@ from grimoire_ai.llm.inference.semantic import SemanticRetriever
 # ---------------------------------------------------------------------------
 
 def _make_index(n: int = 4, d: int = 8) -> RagIndex:
-    """Return a small RagIndex with random L2-normalised vectors."""
+    """Return a small RagIndex with random L2-normalized vectors."""
     rng = np.random.default_rng(42)
     vecs = rng.standard_normal((n, d)).astype("float32")
     norms = np.linalg.norm(vecs, axis=1, keepdims=True)
