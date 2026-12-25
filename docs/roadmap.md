@@ -222,7 +222,9 @@ Design: [KNN_LM.md](KNN_LM.md).
   NLL below LM NLL on the held-out dev set, else stop the kNN track and check retrieval quality
   and key/query alignment.
 - **C1d.** `evaluate.py` ablation: plain / +kNN / +BoN / +both, with `copy_ratio`. ☐
-- **C1e.** Best-of-N with the grounding score. ☐ (stands on its own whatever C1c finds)
+- **C1e.** Best-of-N with the grounding score. ☐ (stands on its own whatever C1c finds) Plus
+  self-consistency: abstain when the samples disagree on the key fact
+  ([hallucination_plan.md](hallucination_plan.md) Part 3).
 - **C1f.** Preference tuning (DPO on a LoRA adapter). ⏸ Until C1d shows kNN or BoN helps, and
   after D8. Restart conditions from USTM-1's SimPO collapse in
   [hallucination_plan.md](hallucination_plan.md) (≥5,000 pairs, KL/NLL weight ≥ 0.5, about 10×
@@ -263,6 +265,26 @@ nothing above the lower threshold, return a fixed abstention string instead of g
 the weights. Off-domain chat keeps the pure-chat path. Threshold tuned on the dev set. Together
 with the decoding ablation (temperature, repetition penalty, top-k/top-p). Design:
 [hallucination_plan.md](hallucination_plan.md) Part 3.
+
+### C8. Quote-first answers with copy-constrained decoding ☐
+
+Fact answers as `Quote: "<span from the passage>"` then `Answer: ...`, trained through D8's
+targets; during the quote, a logit mask (like `StatBlockConstraint`) allows only continuations
+of a span in the injected passage. Depends on D8. Design:
+[hallucination_plan.md](hallucination_plan.md) Part 4.
+
+### C9. Confidence-based abstention ☐
+
+Mean log-probability of an answer's content tokens as a second abstention signal next to C7's
+retrieval score, with the threshold fitted on a reliability curve on the dev set; stop if it
+doesn't separate right from wrong answers. Design: [hallucination_plan.md](hallucination_plan.md)
+Part 3.
+
+### C10. Verify and trim unsupported sentences ☐
+
+Per-sentence check of numbers, dice and names against the injected passage with A8's scorer;
+unsupported sentences dropped, abstention if nothing is left. An entailment model is a later,
+optional step. Design: [hallucination_plan.md](hallucination_plan.md) Part 3.
 
 ## 7. Part D — Corpus and fine-tune data
 
@@ -320,6 +342,11 @@ fact questions. Template- and corpus-derived (ground rule 8). Design:
 Page references ("PHB p. 268"), "(emphasis mine)" and similar framings in `assistant` targets
 that aren't in the example's context are stripped by `dehedge_finetune_data.py`, then checked
 by a validator that runs on every fine-tune build. Measured by A8's citation rate.
+
+### D10. Hallucination reports from the chat UI ☐
+
+A "wrong" mark and optional correction in the chat UI's dataset builder. Marked answers feed the
+dev set (never the quiz) and, corrected by hand, D8's training data.
 
 ## 8. Part E — Releases and repository
 
@@ -393,7 +420,7 @@ mkdocstrings, `tools/check_docstrings.py`. Added here: `tools/check_site_links.p
 
 Parked items (⏸) restart when their blocker clears.
 
-The hallucination track (A8, C6, C7, D8, D9) has its own order and go/no-go points in
+The hallucination track (A8, C6–C10, D8–D10) has its own order and go/no-go points in
 [hallucination_plan.md](hallucination_plan.md): A8 and the oracle diagnostic first (with stage
 2), then decoding and C7, then C6/A4 or D8 depending on the diagnostic.
 
@@ -437,6 +464,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-25 | `docs/hallucination-methods` | C1e, C8, C9, C10, D10 | Six common hallucination-reduction methods assessed against Grimoire's architecture, [hallucination_plan.md](hallucination_plan.md) Part 7. RAG and narrow fine-tuning were already the plan. Added: C8 quote-first answers with copy-constrained decoding (structured output instead of prompt instructions, which a 25M model without a system prompt can't follow), C9 abstention on low content-token confidence with a fitted threshold, C10 per-sentence verify-and-trim with A8's scorer, self-consistency across C1e's samples, D10 hallucination reports from the chat UI as dev and fine-tune data. Not taken: prompt-only context locking, schemas for free-form answers, judge ensembles before A3, escalation to a larger model (local only), human review at answer time. An entailment model stays a later, optional step after C10. Order table updated. The plan's first-person passages rewritten in a neutral voice, since it's now published on the docs site. |
 | 2026-12-25 | `ci/docs-site` | E7 | Documentation site with Zensical, following `first-order-engine`. `mkdocs.yml` (Material theme, nav over every page in `docs/` including `history/`, mkdocstrings for seven API reference pages: agent registry, inference engine, conversation state, model, tokenizer, lexical corpus, eval baseline), `docs/index.md` and `docs/changelog.md` as snippets of the README and changelog, `.github/workflows/docs.yml`, `docs` extra in `pyproject.toml`, `site/` ignored. Found while building: `--strict` doesn't check links inside snippets, links to files outside `docs/`, or absolute site links, so `tools/check_site_links.py` checks the built HTML (pages, files and anchors; tested against planted broken links). Fixed for it: README links now absolute (site pages, or GitHub for files outside `docs/`), as in `first-order-engine`; 23 source links in `history/` now pinned to the commit each document was last revised at, since their line numbers had drifted; one anchor that differs between GitHub and Zensical (CUDA heading renamed). `tools/check_docstrings.py` adapted; its 10 warnings fixed (indentation, three missing annotations, a return annotation on `AgentRegistry.build_engine`). American English in all docs and docstrings: 85 files, prose and docstrings only, code spans and identifiers untouched. Tests: same 45 Windows temp-file failures as `main`, no new ones. |
 | 2026-12-25 | `docs/hallucination-plan` | Docs | README rewritten (422 to 222 lines). Fixed: retrieval described as semantic-first while Saga built from `agents.json` is lexical; a `--semantic` CLI flag that doesn't exist (`--encoder`); a Python API example that embedded a file path instead of its text; "tests all green"; the `docs/` description. Added: current state and limitations, a quickstart (install, preprocess step that was missing, train, fine-tune, chat), the release and PR workflow, the pinned eval suite, kNN-LM, links to the roadmap and plans. The 36-row component table, presets, transformer and training details and technical references moved to the new [architecture.md](architecture.md), with a "Retrieval today" section, rows for the eval suite and kNN-LM, and references for MLA, RETRO, CRAG and kNN-LM. |
 | 2026-12-25 | `docs/hallucination-plan` | A3, A8, B1e, C1f, C6, C7, D8, D9 | Plan for cutting hallucinations in Saga, [hallucination_plan.md](hallucination_plan.md): separates retrieval misses, reader failures and missing abstention; hallucination metrics and an oracle-context diagnostic first, then decoding and abstention, retrieval (BM25, hybrid, reranker, chunking), RAFT-style fine-tune data, citation stripping; pretraining last. Part 6 compares USTM-1 (155K parameters, 900M tokens, on a Casio calculator) with `small-25M` and records what was taken (length breakdown in A8, an extra decoding row, D9 as a validator, C1f restart conditions, WSD split, Muon ahead of B1d, the embedding table's share of parameters) and what wasn't (its calculator-specific architecture, MXFP4 QAT, LLM-generated fine-tune data, its eval method). New items A8, C6, C7, D8, D9 added as open; no code changed. |
