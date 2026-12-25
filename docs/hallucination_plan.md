@@ -1,9 +1,10 @@
 # Plan: cut hallucinations in Saga
 
-Status: proposal, 2026-12-24; updated 2026-12-25 with lessons from USTM-1 ([Part 6](#part-6-lessons-from-ustm-1)).
+Status: proposal, 2026-12-24; updated 2026-12-25 with lessons from USTM-1 ([Part 6](#part-6-lessons-from-ustm-1))
+and with an assessment of six common hallucination-reduction methods ([Part 7](#part-7-common-methods-assessed)).
 Read against `BasLinders/grimoire` at commit `2ea8d9f`.
 Fits the [roadmap](roadmap.md)'s ground rules (measured against production, paired comparisons, test set never
-fitted, no bulk LLM-generated text). New items get IDs that slot into the roadmap (A8, C6, C7, D8, D9).
+fitted, no bulk LLM-generated text). New items get IDs that slot into the roadmap (A8, C6–C10, D8–D10).
 
 ## 0. The premise
 
@@ -22,7 +23,7 @@ Hallucination has three separable causes, and each needs its own fix:
 
 Today the eval can't tell these apart, so Part 1 comes first.
 
-## What I found in the code that bears on this
+## Findings in the code
 
 1. **Retrieval is lexical Jaccard** on stemmed 4-grams for Saga. The semantic index is stale
    (73 of about 1,469 files embedded, roadmap A4) and the reranker is off by default.
@@ -82,7 +83,7 @@ them as a **dev** set only (ground rule 3 still applies to the real quiz).
 
 Run the suite three ways on the same items:
 
-| Run | Context given | Tells you |
+| Run | Context given | Measures |
 |---|---|---|
 | `no_ctx` | none | what the weights know |
 | `retrieved` | what production retrieves | what users get |
@@ -138,6 +139,41 @@ This trades coverage for precision, which is the right trade at 25M. Expect the 
 drop in wrong-answer rate from this item, and check correct-answer rate doesn't fall more than
 the noise band. Tune the threshold on the dev set, never the quiz.
 
+### C9. Abstain on low generation confidence ☐
+
+C7 abstains when retrieval is weak. It can't see the other failure: a good passage is in the
+prompt, and the model still guesses. The model's own probabilities show that. A copied fact
+usually comes out with high probability; an invented number or name usually doesn't.
+
+- Record the log-probability of each generated token (the sampler already computes the
+  distribution for adaptive temperature; it needs to return the chosen token's probability).
+- Score an answer by the mean log-probability of its **content tokens** (A8's definition:
+  numbers, dice, capitalized names), not of every token, since function words are always
+  confident.
+- On the dev set, plot correct-answer rate against that score (a reliability curve). If the
+  score separates right from wrong answers, pick a threshold below which the answer is replaced
+  by C7's abstention string. If it doesn't separate them at 25M, record that and stop.
+
+This is the "calibration" half of calibration-and-abstention: the threshold is fitted to measured
+correctness, not guessed. A8 already removes the eval-side incentive to bluff, since a correct
+abstention scores and a wrong answer counts against the headline rate.
+
+### C10. Verify and trim unsupported sentences ☐
+
+A deterministic check after generation, using A8's scorer, before the answer is shown:
+
+1. Split the answer into sentences.
+2. For each sentence, check its numbers, dice expressions and capitalized names against the
+   injected passage (A8's supported-token test, per sentence instead of per answer).
+3. Drop sentences that assert a number or name the passage doesn't contain. If nothing supported
+   is left, return C7's abstention string.
+
+No second model and no training, so it can ship right after A8. It catches the most expensive
+errors (wrong numbers) and can't catch a wrong claim made only of words that do appear in the
+passage. That gap is what an entailment model would close; see Part 7 for why that's a later,
+optional step. Measure with A8 on the dev set: number/dice precision should rise; watch
+correct-answer rate for answers trimmed into uselessness.
+
 ### Decoding ablation ☐
 
 One sweep, all on the dev set first, then the paired quiz:
@@ -149,7 +185,7 @@ One sweep, all on the dev set first, then the paired quiz:
 | top_k / top_p | 50 / 0.9 (current), 20 / 0.8 |
 | reference point | temperature 0.5, top_p 0.85, repetition_penalty 1.12 (USTM-1's tuned setting) |
 
-My expectation is that greedy or 0.3 with penalty 1.0 to 1.1 and the loop guard lowers
+The expected outcome is that greedy or 0.3 with penalty 1.0 to 1.1 and the loop guard lowers
 number/dice hallucination noticeably. The loop guard was built for exactly the loops the penalty
 was covering. USTM-1 came to the same kind of setting by hand (moving from top-k 25 at
 temperature 0.65 to the reference point above). Run it as one extra row; it's not evidence for
@@ -160,6 +196,13 @@ Saga on its own.
 Sample N=4 to 8, pick the answer with the highest supported-token rate (A8's metric is the
 scorer). Reuses A8 directly, and it's independent of the C1c kNN-LM result. Cost is N times
 generation, acceptable for a 25M model.
+
+**Self-consistency from the same samples.** The N samples give a second signal for free. Extract
+each sample's numbers, dice expressions and names; facts the model invents tend to change between
+samples, facts it copies tend not to. If the samples disagree on the key fact (for example three
+different AC values), abstain instead of picking one. Score agreement on the dev set the same
+way as C9's confidence, and keep whichever of the two separates right from wrong answers better,
+or both.
 
 ### C1c/C1d. kNN-LM go/no-go ◐ (already on the roadmap)
 
@@ -193,6 +236,39 @@ Rebuild the `context` field of the fine-tune examples so it looks like what infe
 Reference: Zhang et al. 2024, *RAFT: Adapting Language Model to Domain Specific RAG*
 (arXiv:2403.10131), which shows distractor training is what makes small models robust to noisy
 retrieval. All data stays template- and corpus-derived, so ground rule 8 holds.
+
+### C8. Quote first, then answer, with copy-constrained decoding ☐
+
+A structured output that makes copying the default. Fact answers take a fixed two-part form:
+
+```
+Quote: "Armor Class 15 (natural armor)"
+Answer: The Troll's AC is 15.
+```
+
+- **Training:** D8's extractive targets get this form. The quote is a span cut from the gold
+  passage, so the data stays corpus-derived (ground rule 8).
+- **Decoding:** while the model is inside the quote, a logit mask allows only tokens that
+  continue some span of the injected passage. The quote then can't be invented, by construction.
+  This is the same kind of hook as the existing `StatBlockConstraint`
+  (`grimoire_ai/llm/inference/constrained_decoding.py`), applied to the passage instead of a
+  field grammar.
+- **Check:** if the answer's numbers and names aren't in the quote, C10 trims them.
+
+Telling the model in the prompt to "use only the documents" won't work at 25M: it has no system
+prompt and doesn't follow instructions it wasn't trained on. Making the behavior part of the
+output format, and enforcing the quote with the mask, does the same job in a way a small model can
+follow. Cost: about 10 to 20 more tokens per answer; the quoted part is copied, so USTM-1's
+length lesson (glitches come with longer free text) doesn't apply to it. Depends on D8 and is
+measured against D8's plain extractive targets.
+
+### D10. Hallucination reports from the chat UI ☐
+
+The chat UI's dataset builder (`grimoire_ai/ui/chat_parts/dataset.py`) already saves exchanges as
+fine-tune pairs. Add a "wrong" mark with an optional hand-written correction. Marked answers are
+a source of real failure cases: they go to the dev set (never the quiz) and, with corrections, to
+D8's training data. Hand-written by the maintainer, so ground rule 8 holds. Small, and useful once
+there's regular use to collect from.
 
 ### D9. Strip invented-citation patterns from fine-tune targets ☐
 
@@ -268,16 +344,16 @@ it isn't worth doing for its own sake. Decide it when a new pretrain is planned 
 |---|---|---|---|
 | 1 | A8 metrics, dev set from held-out `open5e_qa` | 1 to 2 PRs, no GPU | Metrics deterministic and tested on stored outputs |
 | 2 | Oracle diagnostic (3 runs) | One eval run | Decides whether step 3 or step 4 goes first |
-| 3 | Decoding ablation, C7 abstention | Config plus a small PR, eval runs | Wrong-answer rate down outside the noise band, correct-answer rate not down |
+| 3 | Decoding ablation, C7 abstention, C9 confidence abstention, C10 verify-and-trim | Config plus 2 to 3 small PRs, eval runs | Wrong-answer rate down outside the noise band, correct-answer rate not down; C9 only if its score separates right from wrong on the dev set |
 | 4 | C6 BM25, A4 index + hybrid + reranker, chunking | 2 to 3 PRs, eval runs | recall@5 up on gold passages, then quiz |
-| 5 | D8 RAFT data, D9 citation strip, rebalance | 2 PRs, one fine-tune run each | `retrieved` closes toward `oracle`; abstention correct on unanswerables |
-| 6 | C1e best-of-N, C1c/C1d kNN-LM | Already in flight | Per roadmap |
-| 7 | A3 full quiz (≥200, gold passages, unanswerables) | Hand work, can run alongside 3 to 5 | Needed before claiming any win under about 18 points |
+| 5 | D8 RAFT data, D9 citation strip, rebalance, then C8 quote-first | 3 PRs, one fine-tune run each | `retrieved` closes toward `oracle`; abstention correct on unanswerables; C8 beats D8's plain targets on number/dice precision |
+| 6 | C1e best-of-N with self-consistency, C1c/C1d kNN-LM | Already in flight | Per roadmap |
+| 7 | A3 full quiz (≥200, gold passages, unanswerables); D10 reports from the chat UI | Hand work, can run alongside 3 to 5 | Needed before claiming any win under about 18 points |
 | 8 | Part 5 pretraining items | Days of GPU | Only after 3 to 5 are measured |
 
-**What I'd expect, honestly.** Steps 3 to 5 are where plausible real wins are: abstention and
-decoding for precision within days, retrieval and RAFT data for coverage within a few weeks. I'd
-not expect pretraining changes at 25M to visibly move hallucination. With the 49-item quiz, only
+**Expected outcome.** Steps 3 to 5 are where real wins are plausible: abstention and decoding
+for precision within days, retrieval and RAFT data for coverage within a few weeks. Pretraining
+changes at 25M are not expected to move hallucination visibly. With the 49-item quiz, only
 effects above about 18 points are detectable, so until A3 lands, judge on the dev set and the A8
 rates over many sampled seeds, and treat quiz deltas below that as ties.
 
@@ -324,3 +400,41 @@ effects on Saga's hallucination rates.
 - **Fine-tune data generated by an LLM (Gemma 4, DeepSeek).** Against ground rule 8.
 - **Its eval method.** Perplexity on splits of the training pipeline's own output can't detect
   hallucination. Keep the A1 paired suite and A8.
+
+---
+
+## Part 7. Common methods assessed
+
+Six methods that are often recommended for reducing hallucination in small models, checked
+against Grimoire's architecture (a 25M from-scratch model, local only, lexical and own-embedding
+retrieval, no instruction-following beyond what the fine-tune teaches) and the roadmap's ground
+rules.
+
+| Method | Verdict | Where |
+|---|---|---|
+| Retrieval-augmented generation | Already the design. The gap is retrieval quality and the model ignoring the passage, not missing RAG | §0, Part 2, D8 |
+| Narrow fine-tuning on clean domain data | Already planned | D8, D9, rebalance |
+| Context-locked prompting and structured outputs | Prompt instructions alone: not taken. Quote-first output with a copy constraint: added | C8 |
+| Calibration and abstention | Retrieval-based abstention was planned; confidence-based abstention added | C7, C9, A8 scoring |
+| Claim verification and ensemble judges | Deterministic per-sentence check added; entailment model later and optional; escalation to a larger model not taken | C10 |
+| Multi-pass checks and human review | Self-consistency across samples added to best-of-N; human review as a data source, not a runtime gate | C1e, D10 |
+
+### Why some parts aren't taken
+
+- **"Use only the supplied documents" as a prompt instruction.** Saga's prompt format has no
+  system prompt, and a 25M model doesn't follow instructions it wasn't trained on. The same goal
+  is reached through training (D8) and the output format (C8).
+- **Strict schemas for every answer.** Most Saga questions aren't one field. The stat-block
+  constraint already covers structured monster data; C8's two-part form covers fact questions.
+  A schema for free explanations would make them worse, not safer.
+- **Entailment (NLI) models and ensembles of judges.** An NLI model would catch wrong claims made
+  of words that do appear in the passage, which C10's lexical check can't. It's an external
+  model, like the reranker, and it only filters, so it fits the ground rules as an optional,
+  measured step after C10, behind the `encoder` extra. Several judges voting multiplies latency
+  and dependencies for a gain that can't be measured with the current 49-item quiz; not before A3.
+- **Escalating flagged answers to a larger reasoner.** Grimoire runs locally with no cloud
+  services, and a large local model would dwarf the 25M model it's checking. Abstaining (C7, C9,
+  C10) is the small-model equivalent of escalating: it hands the question back to the user.
+- **Human review at answer time.** Saga isn't used in a high-stakes workflow, so there's no
+  review queue to put answers in. Human judgment is more useful upstream, as D10's labeled
+  failures for the dev set and the fine-tune data.
