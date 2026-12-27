@@ -223,6 +223,8 @@ fine-tune only, so a run is hours, not days.
 
 ### D8. Retrieval-shaped fine-tune data (RAFT-style) ☐ ✎
 
+Design: [raft_data.md](raft_data.md) (proposed, 2026-12-27).
+
 Rebuild the `context` field of the fine-tune examples so it looks like what inference produces:
 
 - **Mix with distractors.** For `open5e_qa`, put the gold passage among 1 to 2 passages the actual
