@@ -17,6 +17,7 @@ project root).  Each entry describes everything needed to instantiate an
             "vocab":        "data/tokenizer/bpe.json",
             "lora_path":    "checkpoints/lora/saga.lora",
             "corpus_dirs":  ["data/corpus/saga/"],
+            "corpus_include": ["srd_*.txt", "open5e_*.txt"],
             "gen_config": {
                 "max_new_tokens": 256,
                 "temperature":    0.8,
@@ -31,7 +32,13 @@ project root).  Each entry describes everything needed to instantiate an
     }
 
 All paths are resolved relative to the directory that contains the JSON file.
-``corpus_dirs`` and ``lora_path`` are optional.  When ``lora_path`` points to
+``corpus_dirs``, ``corpus_include`` and ``lora_path`` are optional.
+``corpus_include`` is a list of file-name patterns (``fnmatch``, matched
+case-insensitively against each file's name): only the ``.txt`` files of
+``corpus_dirs`` that match one of them form the agent's retrieval corpus.
+Without it, every ``.txt`` file does. It lets an agent retrieve from part of
+a directory that also holds pretraining text, whose full lexical index would
+not fit in memory (roadmap C3).  When ``lora_path`` points to
 a ``.lora`` file the adapter is applied automatically at engine-load time.
 For the multi-agent router all agents should share the same ``checkpoint``
 so LoRA adapters can be swapped without reloading the base model.
@@ -70,6 +77,7 @@ class AgentConfig:
     checkpoint: str
     vocab: str
     corpus_dirs: list[str] = field(default_factory=list)
+    corpus_include: list[str] = field(default_factory=list)
     gen_config: dict = field(default_factory=dict)
     lora_path: str = ""
     crag: bool = False
@@ -138,11 +146,12 @@ class AgentRegistry:
     ) -> InferenceEngine:
         """Instantiate and return an ``InferenceEngine`` for *key*.
 
-        Loads the corpus from all ``corpus_dirs`` if present.  Paths are
-        resolved relative to the registry file's directory.  The lexical
-        n-gram index is cached to ``{corpus_dir}/.cache/lexical.pkl`` and
-        reused on subsequent loads as long as the source ``.txt`` files have
-        not changed.
+        Loads the corpus from ``corpus_dirs`` (filtered by ``corpus_include``)
+        if present.  Paths are resolved relative to the registry file's
+        directory.  The lexical n-gram index is cached to
+        ``{corpus_dir}/.cache/lexical-<files hash>.pkl``, one file per set of
+        source files, and reused on subsequent loads as long as none of those
+        ``.txt`` files has changed.
 
         Args:
             key: Agent key in the registry.
@@ -165,7 +174,9 @@ class AgentRegistry:
         if not ckpt_path.is_file():
             raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
 
-        corpus = self._scan_corpus_dirs(cfg.corpus_dirs) if cfg.corpus_dirs else None
+        corpus = (
+            self._scan_corpus_dirs(cfg.corpus_dirs, cfg.corpus_include) if cfg.corpus_dirs else None
+        )
 
         gen_config = GenerationConfig(**cfg.gen_config) if cfg.gen_config else None
 
@@ -226,7 +237,7 @@ class AgentRegistry:
         for key, cfg in self._agents.items():
             if not cfg.corpus_dirs:
                 continue
-            corpus = self._scan_corpus_dirs(cfg.corpus_dirs)
+            corpus = self._scan_corpus_dirs(cfg.corpus_dirs, cfg.corpus_include)
             if corpus is not None:
                 corpora[key] = corpus
 
@@ -291,29 +302,54 @@ class AgentRegistry:
 
     def corpus_files(self, key: str) -> list[Path]:
         """The ``.txt`` files that make up agent *key*'s corpus, in load order."""
-        return self._corpus_txt_files(self.get(key).corpus_dirs)
+        cfg = self.get(key)
+        return self._corpus_txt_files(cfg.corpus_dirs, cfg.corpus_include)
 
-    def _corpus_txt_files(self, corpus_dirs: list[str]) -> list[Path]:
+    def _corpus_txt_files(
+        self, corpus_dirs: list[str], include: Optional[list[str]] = None,
+    ) -> list[Path]:
+        import fnmatch
+
+        patterns = [pat.lower() for pat in include or []]
         txt_files: list[Path] = []
         for corpus_dir in corpus_dirs:
             p = self._resolve(corpus_dir)
             if p.exists():
-                txt_files.extend(sorted(p.glob("*.txt")))
+                txt_files.extend(
+                    f for f in sorted(p.glob("*.txt"))
+                    if not patterns or any(fnmatch.fnmatchcase(f.name.lower(), pat) for pat in patterns)
+                )
         # Deduplicate (same path listed twice via different corpus_dir entries)
         # to prevent double-counting documents in the Jaccard scorer.
         return list(dict.fromkeys(txt_files))
 
-    def _scan_corpus_dirs(self, corpus_dirs: list[str]) -> "Optional[GrimoireCorpus]":
+    def _scan_corpus_dirs(
+        self, corpus_dirs: list[str], include: Optional[list[str]] = None,
+    ) -> "Optional[GrimoireCorpus]":
         """Collect .txt files from *corpus_dirs* and return a cached GrimoireCorpus.
 
         Returns ``None`` when no ``.txt`` files are found in any of the listed
-        directories so callers can distinguish "no corpus" from an empty one.
+        directories (or none matches *include*) so callers can distinguish
+        "no corpus" from an empty one.
         """
-        txt_files = self._corpus_txt_files(corpus_dirs)
+        txt_files = self._corpus_txt_files(corpus_dirs, include)
         if not txt_files:
             return None
-        cache_path = txt_files[0].parent / ".cache" / "lexical.pkl"
-        return self._build_corpus_cached(txt_files, cache_path)
+        return self._build_corpus_cached(txt_files, self._cache_path(txt_files))
+
+    @staticmethod
+    def _cache_path(txt_files: list[Path]) -> Path:
+        """Cache file for exactly this set of source files.
+
+        Keyed by the files' paths: the freshness check compares modification
+        times only, so a cache shared between file sets (one
+        ``lexical.pkl`` per directory, as before) would hand an agent whose
+        set had narrowed the stale index of the wider one.
+        """
+        import hashlib
+
+        key = hashlib.sha256("\n".join(str(f) for f in txt_files).encode("utf-8")).hexdigest()[:12]
+        return txt_files[0].parent / ".cache" / f"lexical-{key}.pkl"
 
     @staticmethod
     def _build_corpus_cached(txt_files: list[Path], cache_path: Path) -> "GrimoireCorpus":
@@ -362,6 +398,12 @@ class AgentRegistry:
                     raise ValueError(
                         f"Agent '{key}' is missing required field '{req}'."
                     )
+            include = entry.get("corpus_include", [])
+            if not isinstance(include, list) or not all(isinstance(x, str) and x for x in include):
+                raise ValueError(
+                    f"Agent '{key}': corpus_include must be a list of file-name patterns, "
+                    f'e.g. ["srd_*.txt"].'
+                )
             corrective_retry = entry.get("corrective_retry", False)
             crag = entry.get("crag", False)
             if corrective_retry and not crag:
@@ -377,6 +419,7 @@ class AgentRegistry:
                 checkpoint=entry["checkpoint"],
                 vocab=entry["vocab"],
                 corpus_dirs=entry.get("corpus_dirs", []),
+                corpus_include=include,
                 gen_config=entry.get("gen_config", {}),
                 lora_path=entry.get("lora_path", ""),
                 crag=crag,

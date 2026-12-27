@@ -345,6 +345,7 @@ def build_baseline(
         },
         "corpus": {
             "dirs": list(cfg.corpus_dirs),
+            "include": list(cfg.corpus_include),
             **corpus_manifest(registry.corpus_files(agent_key), root),
         },
         "code": {**git_state(root), "grimoire_version": grimoire_ai.__version__},
@@ -663,7 +664,8 @@ def compare(
         candidate.get("corpus") == reference.get("corpus")
         and all(
             candidate.get("agent", {}).get(k) == reference.get("agent", {}).get(k)
-            for k in ("corpus_dirs", "crag", "crag_lower_threshold", "crag_upper_threshold")
+            for k in ("corpus_dirs", "corpus_include", "crag", "crag_lower_threshold",
+                      "crag_upper_threshold")
         )
     )
     if same_retrieval:
