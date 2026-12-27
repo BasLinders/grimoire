@@ -244,12 +244,20 @@ def run_suite(
         })
     seed_pass_rates = [float(np.mean([it["pass"] for it in items])) for items in per_seed]
 
-    _log("── retrieval ──")
-    retrieval = eval_retrieval(engine=engine, queries=queries, on_progress=on_progress)
-    retrieval_items = [
-        {"id": item_key(q["query"]), "hit": bool(r["hit"]), "top_score": r["top_score"]}
-        for q, r in zip(queries, retrieval["per_query"])
-    ]
+    retrieval_run = None
+    if getattr(engine, "corpus", None) is not None:
+        _log("── retrieval ──")
+        retrieval = eval_retrieval(engine=engine, queries=queries, on_progress=on_progress)
+        retrieval_items = [
+            {"id": item_key(q["query"]), "hit": bool(r["hit"]), "top_score": r["top_score"]}
+            for q, r in zip(queries, retrieval["per_query"])
+        ]
+        retrieval_run = {
+            "aggregate": {"hit_rate": _mean([float(it["hit"]) for it in retrieval_items])},
+            "items": retrieval_items,
+        }
+    else:
+        _log("── retrieval: not measured, the agent has no corpus ──")
 
     return {
         "quiz_greedy": {
@@ -277,10 +285,8 @@ def run_suite(
             },
             "items": sampled_items,
         },
-        "retrieval": {
-            "aggregate": {"hit_rate": _mean([float(it["hit"]) for it in retrieval_items])},
-            "items": retrieval_items,
-        },
+        # None when the agent has no corpus: nothing to measure, not a 0% hit rate.
+        "retrieval": retrieval_run,
         "heldout_loss": None,
     }
 
@@ -479,6 +485,7 @@ class Comparison:
     # (candidate, reference). Different modes are the oracle diagnostic (A8b):
     # a comparison of contexts, not a ship decision.
     context_modes: tuple[str, str] = ("retrieved", "retrieved")
+    notes: list[str] = field(default_factory=list)
 
     @property
     def same_context(self) -> bool:
@@ -513,8 +520,8 @@ class Comparison:
                 f"| {name} | {_fmt(m.reference)} | {_fmt(m.candidate)} | "
                 f"{m.diff:+.4f} ({m.low:+.4f}, {m.high:+.4f}) | {m.p_value:.3f} | {verdict} |"
             )
+        lines += [""] + [f"Note: {n}" for n in self.notes] + ([""] if self.notes else [])
         lines += [
-            "",
             f"Primary metrics in bold. Win: {'yes' if self.win else 'no'}. "
             f"Regression: {'yes' if self.regression else 'no'}. "
             f"**{'Ship' if self.ship else 'Do not ship'}.**",
@@ -651,7 +658,6 @@ def compare(
 
     greedy = _aligned(cr["quiz_greedy"]["items"], rr["quiz_greedy"]["items"], "quiz_greedy")
     sampled = _aligned(cr["quiz_sampled"]["items"], rr["quiz_sampled"]["items"], "quiz_sampled")
-    retrieval = _aligned(cr["retrieval"]["items"], rr["retrieval"]["items"], "retrieval")
 
     metrics.append(_metric("quiz_sampled.pass_rate", sampled, "pass", primary=True, binary=False, **kw))
     metrics.append(_metric("quiz_sampled.token_f1", sampled, "token_f1", primary=True, binary=False, **kw))
@@ -659,18 +665,27 @@ def compare(
     metrics.append(_metric("quiz_greedy.pass_rate", greedy, "pass", primary=True, binary=True, **kw))
     metrics.append(_metric("quiz_greedy.token_f1", greedy, "token_f1", primary=False, binary=False, **kw))
     metrics.append(_metric("quiz_greedy.keyword_recall", greedy, "keyword_recall", primary=False, binary=False, **kw))
-    ret = _metric("retrieval.hit_rate", retrieval, "hit", primary=True, binary=True, **kw)
-    same_retrieval = (
-        candidate.get("corpus") == reference.get("corpus")
-        and all(
-            candidate.get("agent", {}).get(k) == reference.get("agent", {}).get(k)
-            for k in ("corpus_dirs", "corpus_include", "crag", "crag_lower_threshold",
-                      "crag_upper_threshold")
+    notes: list[str] = []
+    if cr.get("retrieval") and rr.get("retrieval"):
+        retrieval = _aligned(cr["retrieval"]["items"], rr["retrieval"]["items"], "retrieval")
+        ret = _metric("retrieval.hit_rate", retrieval, "hit", primary=True, binary=True, **kw)
+        same_retrieval = (
+            candidate.get("corpus") == reference.get("corpus")
+            and all(
+                candidate.get("agent", {}).get(k) == reference.get("agent", {}).get(k)
+                for k in ("corpus_dirs", "corpus_include", "crag", "crag_lower_threshold",
+                          "crag_upper_threshold")
+            )
         )
-    )
-    if same_retrieval:
-        ret.note = "unchanged by construction (same corpus and retrieval settings)"
-    metrics.append(ret)
+        if same_retrieval:
+            ret.note = "unchanged by construction (same corpus and retrieval settings)"
+        metrics.append(ret)
+    else:
+        missing = [n for n, r in (("candidate", cr), ("reference", rr)) if not r.get("retrieval")]
+        notes.append(
+            f"retrieval.hit_rate not compared: the {' and the '.join(missing)} agent has no "
+            f"corpus. The quiz metrics decide."
+        )
 
     for run, pairs in (("quiz_sampled", sampled), ("quiz_greedy", greedy)):
         metrics.extend(_grounding_metrics(run, pairs, **kw))
@@ -689,6 +704,7 @@ def compare(
         reference=reference.get("name", "reference"),
         metrics=metrics, win=win, regression=regression,
         context_modes=(baseline_context_mode(candidate), baseline_context_mode(reference)),
+        notes=notes,
     )
 
 
