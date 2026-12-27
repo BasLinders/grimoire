@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Callable, Optional, Sequence
 import numpy as np
 
 if TYPE_CHECKING:
-    from grimoire_ai.agents.registry import AgentRegistry
+    from grimoire_ai.agents.registry import AgentConfig, AgentRegistry
     from grimoire_ai.llm.inference.engine import InferenceEngine
     from grimoire_ai.llm.inference.sampler import GenerationConfig
 
@@ -314,10 +314,6 @@ def build_baseline(
     root = Path(repo_root)
     ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
     cfg = registry.get(agent_key)
-    agent_fields = {
-        f.name: getattr(cfg, f.name) for f in dataclasses.fields(cfg)
-        if f.name not in ("checkpoint", "display_name", "description")
-    }
     registry_path = Path(getattr(registry, "_path", root / "agents.json"))
     return {
         "schema_version": SCHEMA_VERSION,
@@ -347,11 +343,12 @@ def build_baseline(
         "agent": {
             "key": agent_key,
             "agents_json_sha256": sha256_file(registry_path) if registry_path.is_file() else None,
-            **agent_fields,
+            **agent_fields(cfg),
         },
         "corpus": {
             "dirs": list(cfg.corpus_dirs),
             "include": list(cfg.corpus_include),
+            "backend": cfg.retrieval_backend,
             **corpus_manifest(registry.corpus_files(agent_key), root),
         },
         "code": {**git_state(root), "grimoire_version": grimoire_ai.__version__},
@@ -372,6 +369,52 @@ def write_baseline(path: str | Path, baseline: dict) -> None:
 
 def load_baseline(path: str | Path) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def agent_fields(cfg: "AgentConfig") -> dict:
+    """The agent settings a baseline records: everything but the checkpoint and the labels."""
+    return {
+        f.name: getattr(cfg, f.name) for f in dataclasses.fields(cfg)
+        if f.name not in ("checkpoint", "display_name", "description")
+    }
+
+
+def default_reference(
+    paths: Sequence[str | Path], candidate: dict, current_agent: dict,
+) -> list[Path]:
+    """The baselines among *paths* that can be the candidate's default reference.
+
+    Production's checkpoint can have several baselines: other context modes,
+    other quizzes, and agent settings production no longer uses (such as
+    retrieval before it was switched off). Kept are those measured on the
+    candidate's quiz, in its context mode, with the agent settings of
+    *current_agent* (the agent as ``agents.json`` configures it now, from
+    ``agent_fields``). More than one left means an A/A re-run; the caller
+    then has to name the reference.
+    """
+    from grimoire_ai.agents.registry import AgentConfig
+
+    # A setting added after a baseline was written had its default then.
+    defaults = {
+        f.name: f.default if f.default is not dataclasses.MISSING else f.default_factory()
+        for f in dataclasses.fields(AgentConfig)
+        if f.default is not dataclasses.MISSING or f.default_factory is not dataclasses.MISSING
+    }
+    want_quiz = candidate.get("suite", {}).get("quiz", {}).get("sha256")
+    want_mode = baseline_context_mode(candidate)
+    current = json.loads(json.dumps(current_agent))  # tuples and the like as JSON gives them back
+    kept = []
+    for p in paths:
+        b = load_baseline(p)
+        recorded = b.get("agent", {})
+        agent = {k: recorded.get(k, defaults.get(k)) for k in current}
+        if (
+            b.get("suite", {}).get("quiz", {}).get("sha256") == want_quiz
+            and baseline_context_mode(b) == want_mode
+            and agent == current
+        ):
+            kept.append(Path(p))
+    return kept
 
 
 def find_baselines_for_checkpoint(
@@ -673,8 +716,8 @@ def compare(
             candidate.get("corpus") == reference.get("corpus")
             and all(
                 candidate.get("agent", {}).get(k) == reference.get("agent", {}).get(k)
-                for k in ("corpus_dirs", "corpus_include", "crag", "crag_lower_threshold",
-                          "crag_upper_threshold")
+                for k in ("corpus_dirs", "corpus_include", "retrieval_backend", "crag",
+                          "crag_lower_threshold", "crag_upper_threshold")
             )
         )
         if same_retrieval:

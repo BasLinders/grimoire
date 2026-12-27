@@ -282,6 +282,43 @@ def test_build_baseline_records_provenance(tmp_path):
     assert len(bl.find_baselines_for_checkpoint(out.parent, sha)) == 2
 
 
+def _ref_doc(quiz="quiz", mode=None, **agent) -> dict:
+    doc = _baseline("r", [True], [[True]], [True])
+    doc["suite"]["quiz"]["sha256"] = quiz
+    if mode:
+        doc["suite"]["context_mode"] = mode
+    doc["agent"] = {"key": "saga", "agents_json_sha256": "x", "corpus_dirs": [], "crag": True, **agent}
+    return doc
+
+
+def test_default_reference_keeps_production_as_configured(tmp_path):
+    current = {"key": "saga", "corpus_dirs": [], "crag": True, "retrieval_backend": "lexical"}
+    docs = {
+        "prod.json": _ref_doc(),
+        "old-retrieval.json": _ref_doc(corpus_dirs=["c/"]),
+        "no-ctx.json": _ref_doc(mode="no_ctx"),
+        "dev.json": _ref_doc(quiz="dev"),
+    }
+    for name, doc in docs.items():
+        bl.write_baseline(tmp_path / name, doc)
+    paths = [tmp_path / n for n in docs]
+    candidate = _ref_doc(quiz="quiz")
+    # retrieval_backend is missing from the files: a setting added later had its default.
+    assert bl.default_reference(paths, candidate, current) == [tmp_path / "prod.json"]
+    assert bl.default_reference(paths, _ref_doc(mode="no_ctx"), current) == [tmp_path / "no-ctx.json"]
+    fts = {**current, "retrieval_backend": "fts5"}
+    assert bl.default_reference(paths, candidate, fts) == []
+
+
+def test_agent_fields_skip_checkpoint_and_labels():
+    from grimoire_ai.agents.registry import AgentConfig
+
+    fields = bl.agent_fields(AgentConfig(key="saga", display_name="Saga", description="d",
+                                         checkpoint="c.pt", vocab="v.json"))
+    assert "checkpoint" not in fields and "display_name" not in fields
+    assert fields["retrieval_backend"] == "lexical"
+
+
 def test_corpus_manifest_changes_with_content(tmp_path):
     f = tmp_path / "a.txt"
     f.write_text("one", encoding="utf-8")
@@ -540,14 +577,23 @@ def test_cli_compare_refuses_an_ambiguous_default_reference(tmp_path, capsys):
     reg = tmp_path / "agents.json"
     reg.write_text(json.dumps({"saga": {"display_name": "Saga", "checkpoint": "prod.pt",
                                          "vocab": "v.json"}}), encoding="utf-8")
+    from grimoire_ai.agents.registry import AgentRegistry
+
     doc = _baseline("prod", [True, False], [[True, False]] * 2, [True])
     doc["checkpoint"] = {"sha256": bl.sha256_file(ckpt)}
+    doc["agent"] = bl.agent_fields(AgentRegistry(reg).get("saga"))
     d = tmp_path / "baselines"
     for name in ("prod", "prod-aa", "other-aa"):
         bl.write_baseline(d / f"{name}.json", {**doc, "name": name})
+    # Same checkpoint, settings production no longer has: never the default reference.
+    bl.write_baseline(d / "old-settings.json", {**doc, "name": "old", "agent": {**doc["agent"], "crag": True}})
     args = ["--registry", str(reg), "compare", "--baselines-dir", str(d), "--resamples", "100"]
     assert cli.main(args[:3] + [str(d / "prod-aa.json")] + args[3:]) == 1
-    assert "name the reference" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "name the reference" in out and "old-settings" not in out
     (d / "other-aa.json").unlink()
     assert cli.main(args[:3] + [str(d / "prod-aa.json")] + args[3:]) == 0
     assert "ship: False" in capsys.readouterr().out
+    (d / "prod.json").unlink()
+    assert cli.main(args[:3] + [str(d / "prod-aa.json")] + args[3:]) == 1
+    assert "other settings" in capsys.readouterr().out

@@ -11,5 +11,5 @@ any minor release; breaking changes are listed in the [changelog](../changelog.m
 | [`grimoire_ai.state.conversation`](conversation.md) | `ConversationState`: rolling multi-turn history packed into the prompt |
 | [`grimoire_ai.llm.model`](model.md) | `TransformerConfig`, `GrimoireTransformer` and LoRA adapters |
 | [`grimoire_ai.llm.tokenizer`](tokenizer.md) | `BytePairEncoder` and the special tokens |
-| [`grimoire_ai.corpus`](corpus.md) | `GrimoireCorpus`: the lexical n-gram index and Jaccard retrieval |
+| [`grimoire_ai.corpus`](corpus.md) | `GrimoireCorpus`: the lexical n-gram index and Jaccard retrieval; `FtsCorpus`: BM25 over SQLite FTS5 |
 | [`grimoire_ai.llm.eval.baseline`](baseline.md) | The pinned eval suite: baseline files and paired comparison ([design](../eval_baseline.md)) |

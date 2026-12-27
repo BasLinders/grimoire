@@ -38,7 +38,18 @@ case-insensitively against each file's name): only the ``.txt`` files of
 ``corpus_dirs`` that match one of them form the agent's retrieval corpus.
 Without it, every ``.txt`` file does. It lets an agent retrieve from part of
 a directory that also holds pretraining text, whose full lexical index would
-not fit in memory (roadmap C3).  When ``lora_path`` points to
+not fit in memory (roadmap C3).
+
+``retrieval`` is optional and picks the retrieval backend for those files::
+
+    "retrieval": {"backend": "fts5"}
+
+``"lexical"`` (the default, also without the block) is the in-memory Jaccard
+n-gram index of ``GrimoireCorpus``. ``"fts5"`` is ``FtsCorpus``: BM25 over an
+SQLite FTS5 database of heading-led passages, on disk
+(``docs/retrieval_fts5.md``). Its scores are BM25 values, not Jaccard ones, so
+an agent that switches backend needs thresholds fitted for it (roadmap C3c).
+When ``lora_path`` points to
 a ``.lora`` file the adapter is applied automatically at engine-load time.
 For the multi-agent router all agents should share the same ``checkpoint``
 so LoRA adapters can be swapped without reloading the base model.
@@ -64,6 +75,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
+    from grimoire_ai.corpus.corpus import GrimoireCorpus
+    from grimoire_ai.corpus.fts import FtsCorpus
     from grimoire_ai.llm.inference.engine import InferenceEngine
 
 
@@ -84,6 +97,11 @@ class AgentConfig:
     crag_lower_threshold: Optional[float] = None
     crag_upper_threshold: Optional[float] = None
     corrective_retry: bool = False
+    retrieval_backend: str = "lexical"
+
+
+#: Values of an agent's ``retrieval.backend``.
+RETRIEVAL_BACKENDS = ("lexical", "fts5")
 
 
 class AgentRegistry:
@@ -147,11 +165,12 @@ class AgentRegistry:
         """Instantiate and return an ``InferenceEngine`` for *key*.
 
         Loads the corpus from ``corpus_dirs`` (filtered by ``corpus_include``)
-        if present.  Paths are resolved relative to the registry file's
-        directory.  The lexical n-gram index is cached to
-        ``{corpus_dir}/.cache/lexical-<files hash>.pkl``, one file per set of
-        source files, and reused on subsequent loads as long as none of those
-        ``.txt`` files has changed.
+        if present, with the agent's retrieval backend.  Paths are resolved
+        relative to the registry file's directory.  The index is cached to
+        ``{corpus_dir}/.cache/lexical-<files hash>.pkl`` (lexical) or
+        ``fts-<files hash>.sqlite`` (fts5), one file per set of source files,
+        and reused on subsequent loads as long as none of those ``.txt`` files
+        has changed.
 
         Args:
             key: Agent key in the registry.
@@ -174,9 +193,7 @@ class AgentRegistry:
         if not ckpt_path.is_file():
             raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
 
-        corpus = (
-            self._scan_corpus_dirs(cfg.corpus_dirs, cfg.corpus_include) if cfg.corpus_dirs else None
-        )
+        corpus = self._agent_corpus(cfg) if cfg.corpus_dirs else None
 
         gen_config = GenerationConfig(**cfg.gen_config) if cfg.gen_config else None
 
@@ -222,22 +239,26 @@ class AgentRegistry:
         """Build an ``AgentRouter`` using each agent's lexical corpus.
 
         Only agents with ``corpus_dirs`` are scoreable.  Agents without a
-        corpus can only win as the ``default_key`` fallback.
+        corpus can only win as the ``default_key`` fallback.  Each agent's
+        corpus uses its own retrieval backend; scores of different backends
+        aren't comparable, so the router is only meaningful when the scored
+        agents share one.
 
         Args:
-            threshold: Minimum Jaccard score for a routing decision to be
-                accepted.  Queries below this score are routed to the default.
+            threshold: Minimum top-1 score for a routing decision to be
+                accepted (a Jaccard value for the lexical backend).  Queries
+                below this score are routed to the default.
 
         Returns:
             ``AgentRouter`` ready for ``route(query)`` calls.
         """
         from grimoire_ai.agents.router import AgentRouter
 
-        corpora: dict[str, "GrimoireCorpus"] = {}
+        corpora: dict[str, "GrimoireCorpus | FtsCorpus"] = {}
         for key, cfg in self._agents.items():
             if not cfg.corpus_dirs:
                 continue
-            corpus = self._scan_corpus_dirs(cfg.corpus_dirs, cfg.corpus_include)
+            corpus = self._agent_corpus(cfg)
             if corpus is not None:
                 corpora[key] = corpus
 
@@ -337,8 +358,19 @@ class AgentRegistry:
             return None
         return self._build_corpus_cached(txt_files, self._cache_path(txt_files))
 
+    def _agent_corpus(self, cfg: AgentConfig) -> "Optional[GrimoireCorpus | FtsCorpus]":
+        """The corpus of *cfg*'s files with its retrieval backend; None when it has no files."""
+        if cfg.retrieval_backend == "fts5":
+            from grimoire_ai.corpus.fts import FtsCorpus
+
+            txt_files = self._corpus_txt_files(cfg.corpus_dirs, cfg.corpus_include)
+            if not txt_files:
+                return None
+            return FtsCorpus.from_files(txt_files, self._cache_path(txt_files, "fts", "sqlite"))
+        return self._scan_corpus_dirs(cfg.corpus_dirs, cfg.corpus_include)
+
     @staticmethod
-    def _cache_path(txt_files: list[Path]) -> Path:
+    def _cache_path(txt_files: list[Path], kind: str = "lexical", suffix: str = "pkl") -> Path:
         """Cache file for exactly this set of source files.
 
         Keyed by the files' paths: the freshness check compares modification
@@ -349,7 +381,7 @@ class AgentRegistry:
         import hashlib
 
         key = hashlib.sha256("\n".join(str(f) for f in txt_files).encode("utf-8")).hexdigest()[:12]
-        return txt_files[0].parent / ".cache" / f"lexical-{key}.pkl"
+        return txt_files[0].parent / ".cache" / f"{kind}-{key}.{suffix}"
 
     @staticmethod
     def _build_corpus_cached(txt_files: list[Path], cache_path: Path) -> "GrimoireCorpus":
@@ -404,6 +436,7 @@ class AgentRegistry:
                     f"Agent '{key}': corpus_include must be a list of file-name patterns, "
                     f'e.g. ["srd_*.txt"].'
                 )
+            backend = self._retrieval_backend(key, entry.get("retrieval", {}))
             corrective_retry = entry.get("corrective_retry", False)
             crag = entry.get("crag", False)
             if corrective_retry and not crag:
@@ -426,4 +459,20 @@ class AgentRegistry:
                 crag_lower_threshold=entry.get("crag_lower_threshold"),
                 crag_upper_threshold=entry.get("crag_upper_threshold"),
                 corrective_retry=corrective_retry,
+                retrieval_backend=backend,
             )
+
+    @staticmethod
+    def _retrieval_backend(key: str, retrieval: object) -> str:
+        """Validate an agent's ``retrieval`` block and return its backend."""
+        if not isinstance(retrieval, dict):
+            raise ValueError(f'Agent \'{key}\': retrieval must be an object, e.g. {{"backend": "fts5"}}.')
+        unknown = sorted(set(retrieval) - {"backend"})
+        if unknown:
+            raise ValueError(f"Agent '{key}': unknown retrieval setting(s) {unknown}; only 'backend' is supported.")
+        backend = retrieval.get("backend", "lexical")
+        if backend not in RETRIEVAL_BACKENDS:
+            raise ValueError(
+                f"Agent '{key}': retrieval.backend must be one of {list(RETRIEVAL_BACKENDS)}, not {backend!r}."
+            )
+        return backend
