@@ -135,8 +135,12 @@ SHA-256 that `agents.json` points at, so there is no separate pointer to keep up
 
 ## 7. Comparison and statistics
 
-`compare <candidate> [<reference>]` (reference defaults to production's baseline) aligns items by
-key and reports, per metric, the paired difference, its 95% interval and a verdict.
+`compare <candidate> [<reference>]` aligns items by key and reports, per metric, the paired difference, its 95% interval and a verdict.
+
+Without a reference, `compare` takes the baseline of production's checkpoint that was measured on
+the candidate's quiz, in its context mode, with the agent settings `agents.json` has now
+(currently `general-expansion-v1-dehedged-no-retrieval.json`). Other baselines of the same
+checkpoint, such as older settings or diagnostic modes, are only used when named.
 
 | Metric | Paired statistic |
 |---|---|
