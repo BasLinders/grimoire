@@ -5,3 +5,7 @@
 ## Grounding metrics
 
 ::: grimoire_ai.llm.eval.grounding
+
+## Dev set
+
+::: grimoire_ai.llm.eval.devset

@@ -42,12 +42,15 @@ QUERIES = [
 def _fake_engine(answers: dict[str, str], contexts: dict[str, str] | None = None):
     """Engine whose answer depends on the question and, when sampling, on the RNG.
 
-    Like the real engine, it records the context it "injected" in ``last_context``.
+    Like the real engine, it records the context it "injected" in ``last_context``,
+    and ``context_override`` replaces it.
     """
     contexts = contexts or {}
 
-    def respond(question, gen_config=None):
-        engine.last_context = contexts.get(question, "")
+    def respond(question, gen_config=None, context_override=None):
+        engine.last_context = (
+            contexts.get(question, "") if context_override is None else context_override
+        )
         base = answers.get(question, "no idea")
         if gen_config is not None and gen_config.temperature > 0:
             return base if torch.rand(1).item() < 0.7 else "no idea"
@@ -198,6 +201,33 @@ def test_unanswerable_items_reward_abstention():
     assert runs["quiz_greedy"]["items"][0]["outcome"] == "correct_abstain"
 
 
+def test_unanswerable_item_passes_only_by_abstaining():
+    quiz = [{"user": "What is a Grulumb's AC?", "assistant": "", "keywords": [], "answerable": False},
+            {"user": "What is a Silthak's AC?", "assistant": "", "keywords": [], "answerable": False}]
+    engine = _fake_engine({quiz[0]["user"]: "I can't find that in my sources.",
+                           quiz[1]["user"]: "Its AC is 15."})
+    items = bl.run_suite(engine, quiz, QUERIES, GEN, seeds=[0])["quiz_greedy"]["items"]
+    # Keyword recall of an empty list is 1.0; that must not count as a pass.
+    assert [it["pass"] for it in items] == [True, False]
+    assert [it["outcome"] for it in items] == ["correct_abstain", "wrong_answer"]
+
+
+@pytest.mark.parametrize("mode, expected", [
+    ("retrieved", "retrieved ctx"), ("no_ctx", ""), ("oracle", "the gold passage"),
+])
+def test_context_modes(mode, expected):
+    quiz = [{"user": "Q?", "assistant": "A", "keywords": ["a"], "gold_context": "the gold passage"}]
+    engine = _fake_engine({"Q?": "a"}, contexts={"Q?": "retrieved ctx"})
+    runs = bl.run_suite(engine, quiz, QUERIES, GEN, seeds=[0], context_mode=mode)
+    assert runs["quiz_greedy"]["items"][0]["context"] == expected
+    assert runs["quiz_sampled"]["items"][0]["context"] == expected
+
+
+def test_unknown_context_mode_is_refused():
+    with pytest.raises(ValueError, match="context_mode"):
+        bl.run_suite(_fake_engine({}), QUIZ, QUERIES, GEN, seeds=[0], context_mode="gold")
+
+
 def test_build_baseline_records_provenance(tmp_path):
     corpus = tmp_path / "corpus"
     corpus.mkdir()
@@ -223,6 +253,7 @@ def test_build_baseline_records_provenance(tmp_path):
         created="2026-12-19",
     )
     assert doc["schema_version"] == bl.SCHEMA_VERSION and doc["suite"]["version"] == bl.SUITE_VERSION
+    assert doc["suite"]["context_mode"] == "retrieved"
     assert doc["checkpoint"]["path"] == "ckpt/step_0000010.pt"
     assert doc["checkpoint"]["sha256"] == bl.sha256_file(ckpt)
     assert doc["checkpoint"]["step"] == 10 and doc["checkpoint"]["provenance"] is None
@@ -407,6 +438,21 @@ def test_compare_skips_grounding_rows_for_old_baselines():
     ref = _baseline("prod", [True, False] * 10, [[True, False, True]] * 20, [True, False])
     names = [m.metric for m in bl.compare(ref, ref, resamples=200).metrics]
     assert not any("wrong_answer" in n for n in names)
+
+
+def test_compare_across_context_modes_is_a_diagnostic_not_a_ship():
+    n = 40
+    ref = _baseline("prod-no_ctx", [False] * n, [[False] * 5] * n, [True, False])
+    cand = _baseline("prod-oracle", [True] * n, [[True] * 5] * n, [True, False])
+    cand["suite"]["context_mode"] = "oracle"
+    ref["suite"]["context_mode"] = "no_ctx"
+    result = bl.compare(cand, ref, resamples=500)
+    assert result.win and not result.ship
+    assert result.context_modes == ("oracle", "no_ctx")
+    assert "Context modes differ" in result.to_markdown()
+    # Files written before A8b have no mode recorded: they were retrieved.
+    del cand["suite"]["context_mode"], ref["suite"]["context_mode"]
+    assert bl.compare(cand, ref, resamples=500).ship
 
 
 def test_compare_refuses_different_suites_and_items():

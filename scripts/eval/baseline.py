@@ -19,6 +19,15 @@ agents.json points at), as a table for the roadmap's log row:
 
     python scripts/eval/baseline.py compare evals/baselines/my-candidate.json --markdown
 
+Oracle diagnostic on the dev set (roadmap A8b): the same checkpoint with
+no context, with its retrieval and with the gold passage, then two compares:
+
+    python scripts/eval/baseline.py run --agent saga --quiz evals/dev/open5e_dev.jsonl --context-mode no_ctx --seeds 0-4
+    python scripts/eval/baseline.py run --agent saga --quiz evals/dev/open5e_dev.jsonl --seeds 0-4
+    python scripts/eval/baseline.py run --agent saga --quiz evals/dev/open5e_dev.jsonl --context-mode oracle --seeds 0-4
+    python scripts/eval/baseline.py compare evals/baselines/<name>-open5e_dev.json evals/baselines/<name>-no_ctx-open5e_dev.json --markdown
+    python scripts/eval/baseline.py compare evals/baselines/<name>-oracle-open5e_dev.json evals/baselines/<name>-open5e_dev.json --markdown
+
 A/A check of the procedure (roadmap A2): production with other seeds against
 its own baseline must show no difference.
 
@@ -83,6 +92,10 @@ def _cmd_run(args: argparse.Namespace) -> int:
         else Path(args.registry).resolve().parent / cfg.checkpoint
     ).resolve()
     name = args.name or checkpoint.parent.name
+    if not args.name and args.context_mode != "retrieved":
+        name += f"-{args.context_mode}"
+    if not args.name and Path(args.quiz).resolve() != DEFAULT_QUIZ.resolve():
+        name += f"-{Path(args.quiz).stem}"
     out = Path(args.out_dir) / f"{name}.json"
     if out.exists() and not args.overwrite:
         print(f"{out} exists; pass --overwrite or choose another --name.")
@@ -98,11 +111,13 @@ def _cmd_run(args: argparse.Namespace) -> int:
     quiz = load_quiz(args.quiz)
     runs = bl.run_suite(
         engine, quiz, SAGA_QUERIES, cfg.gen_config, seeds=args.seeds, on_progress=print,
+        context_mode=args.context_mode,
     )
     baseline = bl.build_baseline(
         name=name, runs=runs, registry=registry, agent_key=args.agent,
         checkpoint_path=checkpoint, quiz_path=args.quiz,
         queries=SAGA_QUERIES, seeds=args.seeds, repo_root=ROOT, device=engine.device,
+        context_mode=args.context_mode,
     )
     bl.write_baseline(out, baseline)
     agg = runs["quiz_sampled"]["aggregate"]
@@ -177,6 +192,9 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--allow-dirty", action="store_true",
                      help="Allow uncommitted changes to tracked files (recorded as dirty).")
     run.add_argument("--quantize", action="store_true")
+    run.add_argument("--context-mode", default="retrieved", choices=("retrieved", "no_ctx", "oracle"),
+                     help="Context for the quiz runs: the agent's retrieval (default), none, or "
+                          "each item's gold_context (the oracle diagnostic, with the dev set).")
 
     cmp_ = sub.add_parser("compare", help="Paired comparison of two baseline files.")
     cmp_.add_argument("candidate", metavar="CANDIDATE.json")
