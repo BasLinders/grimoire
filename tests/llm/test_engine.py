@@ -226,6 +226,25 @@ def test_corpus_context_reaches_prompt() -> None:
     )
 
 
+def test_last_context_records_what_the_prompt_carried() -> None:
+    """``last_context`` is the decoded context block, and resets to "" without one (A8)."""
+    corpus = GrimoireCorpus()
+    corpus.add_text("A grappled creature has its speed reduced to zero.", source="test")
+    with tempfile.TemporaryDirectory() as tmp:
+        ckpt, tok = _save_artifacts(tmp)
+        engine = InferenceEngine(checkpoint_path=ckpt, tokenizer_path=tok, corpus=corpus, device="cpu")
+        assert engine.last_context == ""
+        with patch("grimoire_ai.llm.inference.engine.generate", lambda *a, **k: []):
+            engine.respond("grapple speed", top_k_corpus=3)
+            # The tiny model's short max_seq_len trims the block: what is
+            # recorded is what the prompt carried, a prefix of the excerpts.
+            excerpts = " ".join(r.excerpt for r in engine.corpus.query("grapple speed", top_k=3))
+            assert engine.last_context and excerpts.startswith(engine.last_context)
+            engine.corpus = None
+            engine.respond("fire bolt")
+            assert engine.last_context == ""
+
+
 def test_no_corpus_means_no_context_block() -> None:
     """Without a corpus the prompt must be the query-only layout (no SEP)."""
     with tempfile.TemporaryDirectory() as tmp:

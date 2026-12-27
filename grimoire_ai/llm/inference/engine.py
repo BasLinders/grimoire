@@ -243,6 +243,10 @@ class InferenceEngine:
         self.crag_filter = crag_filter
         self.corrective_retry = corrective_retry
         self.knn_lm = knn_lm
+        # The context text the last ``respond()`` call put in the prompt
+        # (after the budget trim), or "" when it injected none. Read by the
+        # eval suite's grounding metrics (roadmap A8).
+        self.last_context: str = ""
 
     @property
     def checkpoint_path(self) -> str:
@@ -441,6 +445,8 @@ class InferenceEngine:
         results = math_results + self._retrieve(query, top_k=top_k_corpus)
 
         prompt_ids = self.prompt_builder.build(query, results)
+        ctx_ids = PromptBuilder.context_ids(prompt_ids)
+        self.last_context = self.tokenizer.decode(ctx_ids) if ctx_ids else ""
         new_token_ids = generate(
             model=self.model,
             prompt_ids=prompt_ids,

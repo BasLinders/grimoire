@@ -154,3 +154,18 @@ def test_next_token_fallback_when_no_excerpt(tokenizer: BytePairEncoder) -> None
     ids = builder.build("query", results=[no_excerpt])
     # SEP block should be present (context was injected via next_token).
     assert SEP_ID in ids
+
+
+def test_context_ids_returns_the_trimmed_block(tokenizer: BytePairEncoder) -> None:
+    builder = PromptBuilder(tokenizer, max_context_tokens=20)
+    results = [_result(f"word{i}") for i in range(50)]
+    ids = builder.build("short query", results=results)
+    ctx = PromptBuilder.context_ids(ids)
+    assert ctx and ids[2:2 + len(ctx)] == ctx and ids[2 + len(ctx)] == SEP_ID
+    assert len(ctx) < len(tokenizer.encode(" ".join(f"word{i}" for i in range(50))))
+
+
+def test_context_ids_empty_without_context(tokenizer: BytePairEncoder) -> None:
+    builder = PromptBuilder(tokenizer, max_context_tokens=256)
+    assert PromptBuilder.context_ids(builder.build("fire bolt")) == []
+    assert PromptBuilder.context_ids([]) == []
