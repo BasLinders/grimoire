@@ -189,3 +189,18 @@ def test_schema_has_tier_and_source_columns(tmp_path):
 def test_missing_database_raises(tmp_path):
     with pytest.raises(FileNotFoundError):
         FtsCorpus(tmp_path / "none.sqlite")
+
+
+def test_sub_heading_chunks_keep_the_heading_path():
+    text = ("# Stone Giant\nType: giant\n\n## Traits\n\nStone Camouflage: The giant hides in rock.\n\n"
+            "## Actions\n\nRock: Ranged attack.\n\n# Grick\n\n## Traits\n\nStone Camouflage: The grick hides.")
+    chunks = list(chunk_text(text))
+    assert [h for h, _ in chunks] == ["Stone Giant", "Traits", "Actions", "Grick", "Traits"]
+    assert chunks[1][1] == "# Stone Giant\n## Traits\n\nStone Camouflage: The giant hides in rock."
+    assert chunks[4][1].startswith("# Grick\n## Traits")
+
+
+def test_continuation_under_a_sub_heading_gets_the_whole_path():
+    text = "# Dragon\n\n## Lair\n\n" + "\n\n".join(f"Paragraph {i}. " + "word " * 60 for i in range(4))
+    chunks = list(chunk_text(text, max_chars=400))
+    assert all(body.startswith("# Dragon\n## Lair") for _, body in chunks[1:])

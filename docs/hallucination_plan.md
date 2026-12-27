@@ -223,7 +223,7 @@ fine-tune only, so a run is hours, not days.
 
 ### D8. Retrieval-shaped fine-tune data (RAFT-style) ☐ ✎
 
-Design: [raft_data.md](raft_data.md) (proposed, 2026-12-27).
+Design: [raft_data.md](raft_data.md) (accepted, 2026-12-27).
 
 Rebuild the `context` field of the fine-tune examples so it looks like what inference produces:
 
