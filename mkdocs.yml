@@ -41,6 +41,7 @@ nav:
       - Roadmap: roadmap.md
       - Cutting hallucinations: hallucination_plan.md
       - Pinned eval suite (A1): eval_baseline.md
+      - Hallucination metrics (A8): hallucination_metrics.md
       - Scoped kNN-LM and best-of-N (C1): KNN_LM.md
       - Corpus index memory scaling (C3): corpus_index_scaling.md
       - Known bugs: known_bugs.md

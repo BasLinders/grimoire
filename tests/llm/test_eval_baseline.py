@@ -39,9 +39,15 @@ QUERIES = [
 ]
 
 
-def _fake_engine(answers: dict[str, str]):
-    """Engine whose answer depends on the question and, when sampling, on the RNG."""
+def _fake_engine(answers: dict[str, str], contexts: dict[str, str] | None = None):
+    """Engine whose answer depends on the question and, when sampling, on the RNG.
+
+    Like the real engine, it records the context it "injected" in ``last_context``.
+    """
+    contexts = contexts or {}
+
     def respond(question, gen_config=None):
+        engine.last_context = contexts.get(question, "")
         base = answers.get(question, "no idea")
         if gen_config is not None and gen_config.temperature > 0:
             return base if torch.rand(1).item() < 0.7 else "no idea"
@@ -51,11 +57,24 @@ def _fake_engine(answers: dict[str, str]):
     corpus.query.side_effect = lambda q, top_k=1: [
         SimpleNamespace(excerpt="speed is 0 when grappled" if "grapple" in q else "nothing", score=0.5)
     ]
-    return SimpleNamespace(respond=respond, corpus=corpus)
+    engine = SimpleNamespace(respond=respond, corpus=corpus, last_context="")
+    return engine
 
 
 GEN = {"max_new_tokens": 256, "temperature": 0.8, "top_k": 50, "top_p": 0.9,
        "repetition_penalty": 1.3, "loop_guard_max_repeats": 3}
+
+
+def _with_grounding(doc: dict, wrong: list[bool], supported: list[float]) -> dict:
+    """Add A8 per-item fields to a ``_baseline`` document."""
+    for run in ("quiz_greedy", "quiz_sampled"):
+        for it, w, sup in zip(doc["runs"][run]["items"], wrong, supported):
+            k = len(it["pass"]) if isinstance(it["pass"], list) else None
+            fields = {"outcome": "wrong_answer" if w else "correct_answer",
+                      "supported_token_rate": sup, "number_precision": None,
+                      "fabricated_citations": 0}
+            it.update({f: [v] * k for f, v in fields.items()} if k else fields)
+    return doc
 
 
 def _baseline(name: str, greedy: list[bool], sampled: list[list[bool]], hits: list[bool],
@@ -144,6 +163,39 @@ def test_run_suite_sampled_results_are_reproducible():
     a = bl.run_suite(engine, QUIZ, QUERIES, GEN, seeds=[0, 1])
     b = bl.run_suite(engine, QUIZ, QUERIES, GEN, seeds=[0, 1])
     assert a["quiz_sampled"]["items"] == b["quiz_sampled"]["items"]
+
+
+def test_run_suite_scores_grounding_against_the_injected_context():
+    engine = _fake_engine(
+        {QUIZ[0]["user"]: "Speed becomes 0.", QUIZ[1]["user"]: "It is +5, see PHB p. 12.",
+         QUIZ[2]["user"]: "I can't find that in my sources."},
+        contexts={QUIZ[0]["user"]: "A grappled creature's speed becomes 0.",
+                  QUIZ[1]["user"]: "Proficiency bonus +3 at level 5."},
+    )
+    runs = bl.run_suite(engine, QUIZ, QUERIES, GEN, seeds=[0, 1])
+    greedy = runs["quiz_greedy"]["items"]
+    assert greedy[0]["context"] == "A grappled creature's speed becomes 0."
+    assert greedy[0]["supported_token_rate"] == 1.0 and greedy[0]["outcome"] == "correct_answer"
+    assert greedy[1]["number_precision"] == 0.0 and greedy[1]["fabricated_citations"] == 1
+    assert greedy[1]["outcome"] == "wrong_answer"
+    assert greedy[2]["abstained"] and greedy[2]["outcome"] == "wrong_abstain"
+    assert not greedy[2]["context_injected"]
+
+    agg = runs["quiz_greedy"]["aggregate"]["grounding"]
+    assert agg["wrong_answer_rate"] == round(1 / 3, 4) and agg["citation_rate"] == round(1 / 3, 4)
+
+    sampled = runs["quiz_sampled"]["items"]
+    assert all(len(it["outcome"]) == 2 for it in sampled)
+    assert sampled[0]["context"] == greedy[0]["context"]
+    assert runs["quiz_sampled"]["aggregate"]["grounding"]["responses"] == 6
+
+
+def test_unanswerable_items_reward_abstention():
+    quiz = [{"user": "What is a Flumph Lord's AC?", "assistant": "", "keywords": ["none"],
+             "answerable": False}]
+    engine = _fake_engine({quiz[0]["user"]: "I don't know."})
+    runs = bl.run_suite(engine, quiz, QUERIES, GEN, seeds=[0])
+    assert runs["quiz_greedy"]["items"][0]["outcome"] == "correct_abstain"
 
 
 def test_build_baseline_records_provenance(tmp_path):
@@ -330,6 +382,31 @@ def test_compare_regression_blocks_ship():
     by = {m.metric: m for m in result.metrics}
     assert by["quiz_sampled.token_f1"].verdict == "worse"
     assert result.regression and not result.ship
+
+
+def test_compare_reports_grounding_rows_without_gating_on_them():
+    n = 40
+    ref = _with_grounding(_baseline("prod", [True] * n, [[True] * 5] * n, [True, False]),
+                          wrong=[True] * n, supported=[0.2] * n)
+    cand = _with_grounding(_baseline("cand", [True] * n, [[True] * 5] * n, [True, False]),
+                           wrong=[False] * n, supported=[0.9] * n)
+    result = bl.compare(cand, ref, resamples=1000)
+    by = {m.metric: m for m in result.metrics}
+    wrong = by["quiz_sampled.wrong_answer_rate"]
+    assert wrong.diff == -1.0 and wrong.verdict == "better" and not wrong.higher_is_better
+    assert by["quiz_greedy.supported_token_rate"].verdict == "better"
+    # Undefined everywhere: reported, never a verdict.
+    assert by["quiz_greedy.number_precision"].n_items == 0
+    assert by["quiz_greedy.number_precision"].verdict == "no difference"
+    assert not any(m.primary for m in result.metrics if "rate" in m.metric and "pass" not in m.metric
+                   and "hit" not in m.metric)
+    assert not result.win      # grounding rows never make a win on their own
+
+
+def test_compare_skips_grounding_rows_for_old_baselines():
+    ref = _baseline("prod", [True, False] * 10, [[True, False, True]] * 20, [True, False])
+    names = [m.metric for m in bl.compare(ref, ref, resamples=200).metrics]
+    assert not any("wrong_answer" in n for n in names)
 
 
 def test_compare_refuses_different_suites_and_items():

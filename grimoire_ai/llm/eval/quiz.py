@@ -277,6 +277,10 @@ def eval_quiz(
             import torch
             torch.manual_seed(question_seed(seed, i))
         response = engine.respond(question, gen_config=gen_config)
+        # What the prompt actually carried, for the grounding metrics (A8).
+        # Engines without the attribute (or test doubles) record None.
+        context = getattr(engine, "last_context", None)
+        context = context if isinstance(context, str) else None
 
         kw_recall = _keyword_recall(response, keywords)
         passed    = kw_recall >= pass_threshold
@@ -293,6 +297,7 @@ def eval_quiz(
         results.append({
             "question": question,
             "response": response,
+            "context": context,
             "reference": reference,
             "keywords": keywords,
             "keyword_recall": round(kw_recall, 4),

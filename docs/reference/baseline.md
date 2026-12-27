@@ -1,3 +1,7 @@
 # Eval baseline
 
 ::: grimoire_ai.llm.eval.baseline
+
+## Grounding metrics
+
+::: grimoire_ai.llm.eval.grounding

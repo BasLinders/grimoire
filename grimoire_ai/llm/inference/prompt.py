@@ -137,6 +137,22 @@ class PromptBuilder:
 
         return prompt
 
+    @staticmethod
+    def context_ids(prompt_ids: list[int]) -> list[int]:
+        """The context block of a prompt ``build`` returned, after its budget trim.
+
+        Empty when the prompt has no context block. Used to record exactly
+        what the model was shown (e.g. for the grounding metrics of roadmap
+        A8), which can be less than the retrieved excerpts.
+        """
+        if len(prompt_ids) < 2 or prompt_ids[1] != SEP_ID:
+            return []
+        try:
+            end = prompt_ids.index(SEP_ID, 2)
+        except ValueError:
+            return []
+        return list(prompt_ids[2:end])
+
     def _encode_context(self, results: list[QueryResult]) -> list[int]:
         """Encode corpus results to token ids without applying any budget trim.
 

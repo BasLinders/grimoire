@@ -54,6 +54,9 @@ Consequences:
 
 ## 4. The suite (version 1)
 
+Version 2 (A8a) adds the injected context and the grounding metrics to every quiz item; see
+[hallucination_metrics.md](hallucination_metrics.md).
+
 | Run | Settings | Output per item |
 |---|---|---|
 | `quiz_greedy` | Greedy, 128 new tokens, otherwise the agent's `gen_config` (repetition penalty, loop guard) | response, pass, keyword recall, token F1 |

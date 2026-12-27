@@ -36,7 +36,8 @@ if TYPE_CHECKING:
     from grimoire_ai.llm.inference.sampler import GenerationConfig
 
 SCHEMA_VERSION = 1
-SUITE_VERSION = 1
+# 2: grounding metrics and the injected context per quiz item (roadmap A8).
+SUITE_VERSION = 2
 DEFAULT_SEEDS: tuple[int, ...] = tuple(range(10))
 GREEDY_MAX_NEW_TOKENS = 128
 PASS_THRESHOLD = 0.5
@@ -143,17 +144,40 @@ def greedy_config(agent_gen_config: dict) -> "GenerationConfig":
 # Running the suite
 # ---------------------------------------------------------------------------
 
+# Per-response grounding fields stored on each quiz item (roadmap A8).
+GROUNDING_FIELDS = (
+    "words", "supported_token_rate", "number_precision", "fabricated_citations",
+    "abstained", "context_injected", "outcome",
+)
+
+
+def _grounding(ex: dict, r: dict) -> dict:
+    """A8 scores of one quiz response, plus its four-way outcome."""
+    from grimoire_ai.llm.eval import grounding
+
+    g = grounding.score_response(
+        r["response"], r.get("context"), ex["user"], ex.get("assistant", ""),
+    )
+    g["outcome"] = grounding.outcome(
+        bool(r["pass"]), g["abstained"], bool(ex.get("answerable", True)),
+    )
+    return g
+
+
 def _quiz_items(examples: list[dict], results: list[dict]) -> list[dict]:
-    return [
-        {
+    items = []
+    for ex, r in zip(examples, results):
+        g = _grounding(ex, r)
+        items.append({
             "id": item_key(ex["user"]),
             "pass": bool(r["pass"]),
             "keyword_recall": r["keyword_recall"],
             "token_f1": r["token_f1"],
             "response": r["response"],
-        }
-        for ex, r in zip(examples, results)
-    ]
+            "context": r.get("context"),
+            **{k: g[k] for k in GROUNDING_FIELDS},
+        })
+    return items
 
 
 def _mean(values: Sequence[Optional[float]]) -> Optional[float]:
@@ -173,6 +197,7 @@ def run_suite(
 
     ``heldout_loss`` is ``None`` until the held-out documents exist (A1b).
     """
+    from grimoire_ai.llm.eval import grounding
     from grimoire_ai.llm.eval.quiz import eval_quiz
     from grimoire_ai.llm.eval.retrieval import eval_retrieval
 
@@ -205,6 +230,9 @@ def run_suite(
             "keyword_recall": [r["keyword_recall"] for r in runs],
             "token_f1": [r["token_f1"] for r in runs],
             "responses": [r["response"] for r in runs],
+            # Retrieval doesn't depend on the seed, so the context is stored once.
+            "context": runs[0]["context"] if runs else None,
+            **{k: [r[k] for r in runs] for k in GROUNDING_FIELDS},
         })
     seed_pass_rates = [float(np.mean([it["pass"] for it in items])) for items in per_seed]
 
@@ -221,6 +249,7 @@ def run_suite(
                 "pass_rate": _mean([float(it["pass"]) for it in greedy_items]),
                 "keyword_recall": _mean([it["keyword_recall"] for it in greedy_items]),
                 "token_f1": _mean([it["token_f1"] for it in greedy_items]),
+                "grounding": grounding.aggregate(greedy_items),
             },
             "items": greedy_items,
         },
@@ -232,6 +261,10 @@ def run_suite(
                 "pass_rate_per_seed": [round(r, 4) for r in seed_pass_rates],
                 "pass_rate_seed_sd": (
                     round(float(np.std(seed_pass_rates, ddof=1)), 4) if len(seeds) > 1 else None
+                ),
+                # Pooled over every (item, seed) response.
+                "grounding": grounding.aggregate(
+                    [it for seed_items in per_seed for it in seed_items]
                 ),
             },
             "items": sampled_items,
@@ -492,12 +525,21 @@ def _aligned(cand_items: list[dict], ref_items: list[dict], run: str) -> list[tu
     return [(c[k], r[k]) for k in sorted(r)]
 
 
-def _item_value(item: dict, key: str) -> Optional[float]:
+def _item_value(
+    item: dict, key: str, value: Optional[Callable[[object], float]] = None,
+) -> Optional[float]:
+    """The item's value for *key*: the mean over seeds for a sampled item.
+
+    *value* maps one raw per-response value to a number first (e.g. an
+    outcome label to 1.0 when it is ``wrong_answer``); ``None`` values are
+    skipped.
+    """
     v = item[key]
+    conv = value or float
     if isinstance(v, list):
-        vals = [float(x) for x in v if x is not None]
+        vals = [conv(x) for x in v if x is not None]
         return float(np.mean(vals)) if vals else None
-    return None if v is None else float(v)
+    return None if v is None else conv(v)
 
 
 def _metric(
@@ -510,8 +552,10 @@ def _metric(
     resamples: int,
     seed: int,
     alpha: float,
+    higher_is_better: bool = True,
+    value: Optional[Callable[[object], float]] = None,
 ) -> MetricComparison:
-    values = [(_item_value(c, key), _item_value(r, key)) for c, r in pairs]
+    values = [(_item_value(c, key, value), _item_value(r, key, value)) for c, r in pairs]
     values = [(cv, rv) for cv, rv in values if cv is not None and rv is not None]
     diffs = [cv - rv for cv, rv in values]
     mean, low, high, p = paired_bootstrap(diffs, resamples=resamples, seed=seed, alpha=alpha)
@@ -525,9 +569,36 @@ def _metric(
     cand_mean = float(np.mean([cv for cv, _ in values])) if values else None
     return MetricComparison(
         metric=name, reference=ref_mean, candidate=cand_mean, diff=mean, low=low, high=high,
-        p_value=p, verdict=_verdict(low, high, higher_is_better=True), primary=primary,
-        n_items=len(values), extra=extra,
+        p_value=p, verdict=_verdict(low, high, higher_is_better=higher_is_better),
+        primary=primary, n_items=len(values), higher_is_better=higher_is_better, extra=extra,
     )
+
+
+# Grounding metrics (roadmap A8): (name, item field, higher is better, value map).
+# Not primary: they inform a ship decision but don't gate it until A2's noise
+# band and the oracle diagnostic have shown how they behave.
+_GROUNDING_METRICS: tuple[tuple[str, str, bool, Optional[Callable[[object], float]]], ...] = (
+    ("wrong_answer_rate", "outcome", False, lambda o: float(o == "wrong_answer")),
+    ("supported_token_rate", "supported_token_rate", True, None),
+    ("number_precision", "number_precision", True, None),
+    ("citation_rate", "fabricated_citations", False, lambda c: float(c > 0)),
+)
+
+
+def _grounding_metrics(
+    run: str, pairs: list[tuple[dict, dict]], *, resamples: int, seed: int, alpha: float,
+) -> list[MetricComparison]:
+    """A8 rows for one quiz run; none when either baseline predates suite 2."""
+    if not pairs or any("outcome" not in it for pair in pairs for it in pair):
+        return []
+    return [
+        _metric(
+            f"{run}.{name}", pairs, key, primary=False, binary=False,
+            resamples=resamples, seed=seed, alpha=alpha,
+            higher_is_better=higher, value=value,
+        )
+        for name, key, higher, value in _GROUNDING_METRICS
+    ]
 
 
 def _verdict(low: float, high: float, higher_is_better: bool) -> str:
@@ -572,6 +643,9 @@ def compare(
     if same_retrieval:
         ret.note = "unchanged by construction (same corpus and retrieval settings)"
     metrics.append(ret)
+
+    for run, pairs in (("quiz_sampled", sampled), ("quiz_greedy", greedy)):
+        metrics.extend(_grounding_metrics(run, pairs, **kw))
 
     ch, rh = cr.get("heldout_loss"), rr.get("heldout_loss")
     if ch and rh:
