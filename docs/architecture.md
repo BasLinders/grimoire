@@ -9,7 +9,7 @@ Grimoire has two retrieval paths, and which one runs depends on how the engine i
 
 | Built by | Default retrieval |
 |---|---|
-| `AgentRegistry.build_engine("saga")` (Python API, `scripts/eval/baseline.py`, agent routing) | Lexical: Jaccard on stemmed 4-grams, then CRAG filtering and corrective retry as `agents.json` sets them |
+| `AgentRegistry.build_engine(...)` (Python API, `scripts/eval/baseline.py`, agent routing) | Lexical: Jaccard on stemmed 4-grams over the agent's `corpus_dirs` (filtered by `corpus_include`), then CRAG filtering and corrective retry as `agents.json` sets them. **Saga has no corpus at the moment** and answers from its weights: its lexical retrieval measured worse than none (12.0% against 20.8% quiz pass rate, 2026-12-27); see [retrieval_fts5.md](retrieval_fts5.md) for the replacement |
 | `grimoire-chat --corpus-dir ...` and the chat UI | Semantic: the model's own embeddings (`--encoder model`), or MiniLM / MPNet with the `encoder` extra, or `lexical` |
 
 The design goal is that the model's own embeddings do retrieval, so one model serves both halves.

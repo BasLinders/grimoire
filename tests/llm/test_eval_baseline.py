@@ -228,6 +228,14 @@ def test_unknown_context_mode_is_refused():
         bl.run_suite(_fake_engine({}), QUIZ, QUERIES, GEN, seeds=[0], context_mode="gold")
 
 
+def test_agent_without_corpus_has_no_retrieval_run():
+    engine = _fake_engine({QUIZ[0]["user"]: "speed becomes 0"})
+    engine.corpus = None
+    runs = bl.run_suite(engine, QUIZ, QUERIES, GEN, seeds=[0])
+    assert runs["retrieval"] is None
+    assert runs["quiz_greedy"]["items"][0]["pass"]
+
+
 def test_build_baseline_records_provenance(tmp_path):
     corpus = tmp_path / "corpus"
     corpus.mkdir()
@@ -453,6 +461,19 @@ def test_compare_across_context_modes_is_a_diagnostic_not_a_ship():
     # Files written before A8b have no mode recorded: they were retrieved.
     del cand["suite"]["context_mode"], ref["suite"]["context_mode"]
     assert bl.compare(cand, ref, resamples=500).ship
+
+
+def test_compare_without_retrieval_on_one_side_skips_the_hit_rate():
+    n = 40
+    ref = _baseline("prod", [False] * n, [[False] * 5] * n, [True, False])
+    cand = _baseline("no-corpus", [True] * 30 + [False] * 10,
+                     [[True] * 5] * 30 + [[False] * 5] * 10, [True, False])
+    cand["runs"]["retrieval"] = None
+    result = bl.compare(cand, ref, resamples=1000)
+    assert "retrieval.hit_rate" not in [m.metric for m in result.metrics]
+    assert result.notes and "candidate agent has no corpus" in result.notes[0]
+    assert result.win and result.ship      # decided by the quiz metrics
+    assert "Note: retrieval.hit_rate not compared" in result.to_markdown()
 
 
 def test_compare_refuses_different_suites_and_items():

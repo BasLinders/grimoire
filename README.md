@@ -18,10 +18,12 @@ the [roadmap](https://baslinders.github.io/grimoire/roadmap/).
 
 - **Production is `small-25M`**, a 25M-parameter Saga checkpoint (`general-expansion-v1-dehedged`).
   **No checkpoint ships with the repository**: you train your own (see Quickstart).
-- **Saga's retrieval is lexical** (Jaccard on stemmed 4-grams, with CRAG filtering) when built
-  from `agents.json`. Retrieval with the model's own embeddings is built and is the default in the
-  CLI and chat UI, but isn't yet good enough to replace the lexical path, and Saga's semantic index
-  needs a rebuild. Details: [architecture](https://baslinders.github.io/grimoire/architecture/#retrieval-today).
+- **Saga answers without retrieval for now.** Measured on the quiz, its lexical retrieval
+  (Jaccard on stemmed 4-grams) made answers worse: 12.0% pass rate with it, 20.8% without, because
+  it rarely finds the right passage and the model copies what it's given. So `agents.json` gives
+  Saga no corpus until disk-backed BM25 retrieval (roadmap C3) beats the no-retrieval baseline.
+  The CLI and chat UI can still retrieve from a corpus directory you pass them. Details:
+  [architecture](https://baslinders.github.io/grimoire/architecture/#retrieval-today).
 - **Saga makes things up on domain facts**, as a 25M model will, mostly when retrieval misses or
   is ignored. The plan for that is [hallucination plan](https://baslinders.github.io/grimoire/hallucination_plan/).
 - **Evaluation:** a pinned suite with committed baseline files and paired comparisons

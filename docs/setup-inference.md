@@ -88,10 +88,15 @@ All paths in `agents.json` are resolved relative to the file's location. `corpus
 
 `corpus_include` (optional) limits retrieval to the `.txt` files whose names match one of its
 patterns (case-insensitive `fnmatch`); without it, every `.txt` file in `corpus_dirs` is indexed.
-Saga needs it: `data/corpus/saga/` is also the pretraining corpus (Gutenberg books, RPG Stack
-Exchange, wiki pages), and the lexical index of all 538 MiB needs an estimated 59 GiB of RAM
-(roadmap C3). The six patterns above select the 70 rules and reference files (5.4 MiB), which
-index in seconds in about 0.25 GiB. The index is cached per set of files in
+It matters for a directory like `data/corpus/saga/`, which is also the pretraining corpus
+(Gutenberg books, RPG Stack Exchange, wiki pages): the lexical index of all 538 MiB needs an
+estimated 59 GiB of RAM (roadmap C3). The six patterns above select the 70 rules and reference
+files (5.4 MiB), which index in seconds in about 0.25 GiB.
+
+The repository's own `agents.json` currently gives Saga **no corpus at all**: its lexical
+retrieval measured worse than answering without it (quiz pass rate 12.0% against 20.8%). The
+example above shows how to give an agent a filtered corpus; to try it with Saga, add those two
+fields back to its entry. The index is cached per set of files in
 `{corpus_dir}/.cache/lexical-<hash>.pkl`.
 
 ---

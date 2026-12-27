@@ -125,7 +125,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
     print(f"  greedy pass rate   {runs['quiz_greedy']['aggregate']['pass_rate']}")
     print(f"  sampled pass rate  {agg['pass_rate']} (seed sd {agg['pass_rate_seed_sd']})")
     print(f"  sampled token F1   {agg['token_f1']}")
-    print(f"  retrieval hit rate {runs['retrieval']['aggregate']['hit_rate']}")
+    ret = runs["retrieval"]
+    print(f"  retrieval hit rate {ret['aggregate']['hit_rate'] if ret else 'not measured (no corpus)'}")
     g = agg["grounding"]
     print(f"  sampled wrong-answer rate     {g['wrong_answer_rate']}")
     print(f"  sampled supported-token rate  {g['supported_token_rate']}")
@@ -170,6 +171,8 @@ def _cmd_compare(args: argparse.Namespace) -> int:
             print(f"{flag} {m.metric:<36} Δ {m.diff:+.4f} ({m.low:+.4f}, {m.high:+.4f})  "
                   f"p {m.p_value:.3f}  {m.verdict}{' (Holm)' if m.holm_rejected else ''}"
                   f"{'  ' + m.note if m.note else ''}")
+        for note in result.notes:
+            print(f"note: {note}")
         print(f"\nwin: {result.win}  regression: {result.regression}  ship: {result.ship}")
     return 0
 
