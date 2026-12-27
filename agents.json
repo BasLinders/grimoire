@@ -5,6 +5,10 @@
         "checkpoint":   "checkpoints/finetune/general-expansion-v1-dehedged/step_0013213.pt",
         "vocab":        "data/tokenizer/bpe.json",
         "corpus_dirs":  ["data/corpus/saga/"],
+        "corpus_include": [
+            "srd_*.txt", "open5e_*.txt", "5etools_*.txt", "dnd_*.txt",
+            "encounter_*.txt", "dice_*.txt"
+        ],
         "gen_config": {
             "max_new_tokens": 256,
             "temperature": 0.8,

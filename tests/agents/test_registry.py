@@ -258,3 +258,64 @@ def test_build_engine_crag_filter_none_when_crag_disabled(tmp_path):
     _, kwargs = mock_engine_cls.call_args
     assert kwargs["crag_filter"] is None
     assert kwargs["corrective_retry"] is False
+
+
+# ---------------------------------------------------------------------------
+# corpus_include and the lexical cache
+# ---------------------------------------------------------------------------
+
+def _corpus_registry(tmp_path, include=None) -> AgentRegistry:
+    corpus = tmp_path / "corpus"
+    corpus.mkdir(exist_ok=True)
+    for name, text in {
+        "srd_combat.txt": "A grappled creature has its speed reduced to zero.",
+        "SRD_spells.txt": "Fireball calls for a Dexterity saving throw.",
+        "gutenberg_1_book.txt": "Once upon a time there was a grappled dragon.",
+        "notes.md": "not a corpus file",
+    }.items():
+        (corpus / name).write_text(text, encoding="utf-8")
+    entry = {**MINIMAL["saga"], "corpus_dirs": ["corpus/"]}
+    if include is not None:
+        entry["corpus_include"] = include
+    return AgentRegistry(_write_registry(tmp_path, {"saga": entry}))
+
+
+def test_corpus_include_defaults_to_every_txt_file(tmp_path):
+    reg = _corpus_registry(tmp_path)
+    assert reg.get("saga").corpus_include == []
+    assert len(reg.corpus_files("saga")) == 3
+
+
+def test_corpus_include_filters_by_name_case_insensitively(tmp_path):
+    reg = _corpus_registry(tmp_path, include=["srd_*.txt"])
+    assert sorted(p.name for p in reg.corpus_files("saga")) == ["SRD_spells.txt", "srd_combat.txt"]
+
+
+@pytest.mark.parametrize("bad", ["srd_*.txt", [""], [3]])
+def test_corpus_include_must_be_a_list_of_patterns(tmp_path, bad):
+    with pytest.raises(ValueError, match="corpus_include"):
+        _corpus_registry(tmp_path, include=bad)
+
+
+def test_lexical_cache_is_per_file_set(tmp_path):
+    """A narrower file set must not load the cache of a wider one (same directory)."""
+    wide = _corpus_registry(tmp_path)
+    cfg = wide.get("saga")
+    wide_corpus = wide._scan_corpus_dirs(cfg.corpus_dirs, cfg.corpus_include)
+    assert any("gutenberg" in (r.source or "") for r in wide_corpus.query("grappled", top_k=5))
+
+    narrow = _corpus_registry(tmp_path, include=["srd_*.txt"])
+    ncfg = narrow.get("saga")
+    narrow_corpus = narrow._scan_corpus_dirs(ncfg.corpus_dirs, ncfg.corpus_include)
+    assert not any("gutenberg" in (r.source or "") for r in narrow_corpus.query("grappled", top_k=5))
+
+    caches = sorted(p.name for p in (tmp_path / "corpus" / ".cache").glob("lexical-*.pkl"))
+    assert len(caches) == 2
+    assert wide._cache_path(wide.corpus_files("saga")).name in caches
+
+
+def test_router_uses_the_filtered_corpus(tmp_path):
+    reg = _corpus_registry(tmp_path, include=["srd_*.txt"])
+    router = reg.build_router()
+    sources = {r.source for r in router._corpora["saga"].query("dragon grappled", top_k=5)}
+    assert sources and all(s.lower().startswith("srd_") for s in sources)
