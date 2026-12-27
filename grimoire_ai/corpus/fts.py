@@ -40,21 +40,26 @@ MAX_CHUNK_CHARS = 1200
 HEADING_WEIGHT = 5.0
 
 #: Bumped whenever the schema or the chunker changes, so old databases rebuild.
-INDEX_VERSION = 1
+INDEX_VERSION = 2
 
 _SETEXT_UNDERLINE = re.compile(r"^(=+|-+)\s*$")
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 _TERM = re.compile(r"[A-Za-z0-9]+")
 
 
-def _heading_of(paragraph: str) -> Optional[str]:
-    """The heading a paragraph starts with (``# Title`` or ``Title`` over ``===``), else None."""
+def _heading_of(paragraph: str) -> Optional[tuple[int, str]]:
+    """The heading a paragraph starts with, as ``(level, text)``, else None.
+
+    ATX headings (``## Title``) have their number of ``#``; setext headings
+    (``Title`` over ``===`` or ``---``) are level 1 or 2.
+    """
     lines = paragraph.split("\n", 2)
     first = lines[0].strip()
     if first.startswith("#"):
-        return first.lstrip("#").strip() or None
+        text = first.lstrip("#").strip()
+        return (len(first) - len(first.lstrip("#")), text) if text else None
     if len(lines) > 1 and len(lines[1].strip()) >= 3 and _SETEXT_UNDERLINE.match(lines[1].strip()):
-        return first or None
+        return (1 if lines[1].strip().startswith("=") else 2, first) if first else None
     return None
 
 
@@ -88,33 +93,39 @@ def chunk_text(text: str, max_chars: int = MAX_CHUNK_CHARS) -> Iterator[tuple[st
     """Split *text* into ``(heading, passage)`` chunks.
 
     Paragraphs (separated by blank lines) are merged up to *max_chars*. A
-    paragraph that starts with a heading starts a new chunk and sets the
-    current heading. A chunk that doesn't start with its heading's line gets
-    it prepended (``# Heading``), so every injected passage names its subject.
-    The heading line doesn't count toward *max_chars*.
+    paragraph that starts with a heading starts a new chunk. Headings nest by
+    level, and every chunk is led by the full path of headings above it
+    (``# Stone Giant`` then ``## Traits``), so an injected passage always
+    names its subject, also under a sub-heading. The heading column holds the
+    nearest heading only (``Traits``): with the whole path there, BM25's
+    heading weight ranks every sub-section of an entity above its one stat
+    block (measured on the dev set, hit@5 98.4% against 92.9%). The heading
+    lines don't count toward *max_chars*.
     """
-    heading = ""
+    path: list[tuple[int, str]] = []
     buf: list[str] = []
     size = 0
 
     def flush() -> Optional[tuple[str, str]]:
         if not buf:
             return None
-        body = "\n\n".join(buf)
-        if heading and _heading_of(buf[0]) is None:
-            body = f"# {heading}\n{body}"
-        return heading, body
+        # The chunk's own heading line is already in it when it starts with one.
+        above = path[:-1] if path and _heading_of(buf[0]) is not None else path
+        lines = [f"{'#' * level} {title}" for level, title in above]
+        body = "\n".join(lines + ["\n\n".join(buf)])
+        return (path[-1][1] if path else ""), body
 
     for para in re.split(r"\n\s*\n", text.replace("\r\n", "\n")):
         para = para.strip()
         if not para:
             continue
-        new_heading = _heading_of(para)
-        if new_heading is not None:
+        heading = _heading_of(para)
+        if heading is not None:
             chunk = flush()
             if chunk:
                 yield chunk
-            heading, buf, size = new_heading, [], 0
+            path = [h for h in path if h[0] < heading[0]] + [heading]
+            buf, size = [], 0
         for piece in _split_long(para, max_chars) if len(para) > max_chars else [para]:
             if buf and size + 2 + len(piece) > max_chars:  # 2: the blank line between
                 chunk = flush()
@@ -257,6 +268,21 @@ class FtsCorpus:
             QueryResult(multi_token=(), next_token=None, score=-rank, source=source, excerpt=body)
             for body, source, rank in rows
         ]
+
+    def chunks(self, heading: str, source: Optional[str] = None) -> list[QueryResult]:
+        """Every passage under *heading* (exact, case-insensitive), in file order.
+
+        With *source*, only those from that file (its stem). Scores are 0.0:
+        this is a lookup, not a ranking.
+        """
+        sql = "SELECT body, source FROM passages WHERE lower(heading) = lower(?)"
+        args: tuple = (heading,)
+        if source is not None:
+            sql += " AND source = ?"
+            args += (source,)
+        with self._lock:
+            rows = self._db.execute(sql + " ORDER BY rowid", args).fetchall()
+        return [QueryResult(multi_token=(), next_token=None, score=0.0, source=s, excerpt=b) for b, s in rows]
 
     @property
     def size(self) -> int:

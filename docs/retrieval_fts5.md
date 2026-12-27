@@ -182,6 +182,10 @@ hits 13.6 / 18.6 / 28.6, misses (hit@1 false) 12.9 / 20.3 / 29.6, unanswerable 4
 So the top-1 score doesn't separate a hit from a miss (both name the right entity), but it does
 separate answerable from unanswerable questions: what C3c and C7 fit their thresholds on.
 
+**Changed in D8a** ([raft_data.md](raft_data.md) §5): a chunk under a sub-heading is led by
+the whole heading path (`# Stone Giant`, `## Traits`), so it names its subject; the heading
+column keeps the nearest heading. Index version 2. Dev set hit@1/3/5 now 78.4%/93.3%/98.4%.
+
 ## 8. Decisions (accepted)
 
 1. **SQLite FTS5 instead of an in-memory BM25** (`rank_bm25` or our own). On disk, flat memory,

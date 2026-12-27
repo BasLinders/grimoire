@@ -15,3 +15,7 @@ hit@1/3/5, latency and top-1 score quantiles, no model needed.
 checkpoint measured on the candidate's quiz, in its context mode and with the agent settings
 `agents.json` has now, instead of refusing whenever production's checkpoint has more than one
 baseline.
+
+A passage under a sub-heading is led by the whole heading path (`# Stone Giant` then
+`## Traits`), so every passage names its subject. Databases built before this change are rebuilt
+on first use.

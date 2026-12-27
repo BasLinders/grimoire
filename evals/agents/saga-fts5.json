@@ -1,0 +1,22 @@
+{
+    "saga": {
+        "display_name": "Saga (fts5 retrieval)",
+        "description": "Measurement registry (docs/raft_data.md section 4): production's Saga with BM25 retrieval over the rules files. CRAG off: its thresholds are Jaccard values until C3c fits them.",
+        "checkpoint":   "../../checkpoints/finetune/general-expansion-v1-dehedged/step_0013213.pt",
+        "vocab":        "../../data/tokenizer/bpe.json",
+        "corpus_dirs":  ["../../data/corpus/saga/"],
+        "corpus_include": ["srd_*.txt", "open5e_*.txt", "5etools_*.txt", "dnd_*.txt",
+                           "encounter_*.txt", "dice_*.txt"],
+        "retrieval": {"backend": "fts5"},
+        "gen_config": {
+            "max_new_tokens": 256,
+            "temperature": 0.8,
+            "top_k": 50,
+            "top_p": 0.9,
+            "repetition_penalty": 1.3,
+            "loop_guard_max_repeats": 3,
+            "loop_guard_max_period": 16,
+            "loop_guard_template_match_ratio": 0.6
+        }
+    }
+}

@@ -1,6 +1,7 @@
 # Retrieval-shaped fine-tune data (D8)
 
-Design note for roadmap item D8. Status: **proposed** (2026-12-27); decisions in §9. Source:
+Design note for roadmap item D8. Status: **accepted** (2026-12-27), decisions in §9 as proposed;
+D8a implemented (§5). Source:
 [hallucination_plan.md](hallucination_plan.md) Part 4, with the priority A8c set.
 
 ## 1. Goal
@@ -56,9 +57,11 @@ For each question about entity *E*:
 
 1. **Gold passage:** the `fts5` chunk of *E*'s Open5e entry that contains the answer. It's what
    the retriever would return: up to 1,200 characters, led by *E*'s heading.
-2. **Distractors:** the top results of `FtsCorpus.query(question)`, minus every chunk whose
-   heading is *E* (in any source). Same-entity chunks from other sources (the 5etools stubs, or
-   another edition's values) could hold the answer or contradict it.
+2. **Distractors:** the top results of `FtsCorpus.query(question)`, minus every chunk that
+   mentions *E* by name (in any source, also without a leading possessive: the SRD renamed
+   "Nystul's Magic Aura" to "Arcanist's Magic Aura") and every chunk that contains the answer.
+   Same-entity chunks from other sources (the 5etools stubs, or another edition's values) could
+   hold the answer or contradict it.
 3. **Positive example (83%):** gold passage at position 1 or 2 (equal odds), distractors filling
    the other positions, joined with a space as `PromptBuilder` joins them, then trimmed to the
    token budget (§3.4). If the trim would cut the answer, the gold passage moves to position 1.
@@ -164,6 +167,59 @@ goes on. A negative result is recorded either way (ground rule 4).
 The fine-tune data isn't committed (`data/finetune/` isn't tracked). The manifest records
 the generator's seed and the input hashes, so the files can be rebuilt byte for byte.
 
+**D8a as built.** From the 641 passages, 5,844 questions (3,205 kept from `open5e_qa`, 2,639
+new), 5,634 examples:
+
+| Outcome | Count |
+|---|---|
+| Positive, gold passage first | 2,930 |
+| Positive, gold passage second | 1,854 |
+| Negative (distractors only, abstention target) | 850 (15.1% of the examples) |
+| Dropped: a negative whose every retrieved passage names the entity | 205 |
+| Dropped: no chunk of the entry holds the answer's numbers | 5 |
+
+Contexts are 385 tokens at the median and 495 at most. All 5,634 examples pass through
+`ConversationDataset` at 512 tokens unchanged, the longest at exactly 512. The share of
+negatives lands below the 17% drawn because a negative needs a passage that doesn't name its
+entity. Two builds give the same files. New templates, examples after drops: size 303,
+alignment 301, hit dice 315, speed by mode 171, senses 217, skill 135, damage resistances 62,
+trait 233, Multiattack 120; concentration 315, ritual 315, at higher levels 50.
+
+Found while building: the `fts5` chunker gave a chunk under a sub-heading only that heading,
+so the 5etools "## Traits" section of the Stone Giant never named the Stone Giant, and a
+negative's context could answer its question without the name filter seeing it. Chunks now lead
+with the whole heading path (`# Stone Giant`, `## Traits`; index version 2). The heading
+column keeps the nearest heading only: with the whole path there, the 5× heading weight ranked
+every sub-section of a monster above its Open5e stat block (hit@5 92.9%). As built, the dev
+set's hit@1/3/5 is 78.4%/93.3%/98.4% (C3a: 76.9%/93.3%/98.4%).
+
+**Commands for D8b** (maintainer, in order):
+
+```bash
+python scripts/finetune/build_raft_data.py
+
+# R0: production with fts5 retrieval on the dev set
+python scripts/eval/baseline.py --registry evals/agents/saga-fts5.json run --agent saga \
+    --quiz evals/dev/open5e_dev.jsonl --seeds 0-4 --name general-expansion-v1-dehedged-fts5-open5e_dev
+
+# The two candidates, production's recipe
+python scripts/train/finetune_saga.py --checkpoint checkpoints/pretrain/general_expansion_v1/step_0015259.pt \
+    --vocab data/tokenizer/bpe.json --data data/finetune/combined_v3_dehedged_d8a.jsonl \
+    --output-dir checkpoints/finetune/d8a/ --total-steps 13213
+python scripts/train/finetune_saga.py --checkpoint checkpoints/pretrain/general_expansion_v1/step_0015259.pt \
+    --vocab data/tokenizer/bpe.json --data data/finetune/combined_v3_dehedged_d8b.jsonl \
+    --output-dir checkpoints/finetune/d8b/ --total-steps 13213
+
+# R1-R6, for X in a, b
+python scripts/eval/baseline.py --registry evals/agents/saga-fts5.json run --agent saga \
+    --checkpoint checkpoints/finetune/d8X/step_0013213.pt --quiz evals/dev/open5e_dev.jsonl --seeds 0-4 \
+    --name d8X-fts5-open5e_dev
+python scripts/eval/baseline.py run --agent saga --checkpoint checkpoints/finetune/d8X/step_0013213.pt \
+    --quiz evals/dev/open5e_dev.jsonl --context-mode oracle --seeds 0-4 --name d8X-oracle-open5e_dev
+python scripts/eval/baseline.py run --agent saga --checkpoint checkpoints/finetune/d8X/step_0013213.pt \
+    --name d8X
+```
+
 ## 6. Scope cuts
 
 - **No SRD rules-text questions** (conditions, combat rules). Their answers are paragraphs, not
@@ -195,7 +251,7 @@ the generator's seed and the input hashes, so the files can be rebuilt byte for 
 - **Fixing the forum contexts by retrieving rules passages for them.** Those passages wouldn't
   answer forum questions either, so the model would learn to ignore context.
 
-## 9. Decisions (proposed)
+## 9. Decisions (accepted)
 
 1. **Replace `open5e_qa` with RAFT examples** built with the `fts5` retriever: gold passage at
    position 1 or 2 among real distractors, 17% distractor-only negatives with the abstention
