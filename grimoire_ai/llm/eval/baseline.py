@@ -168,9 +168,12 @@ def _quiz_items(examples: list[dict], results: list[dict]) -> list[dict]:
     items = []
     for ex, r in zip(examples, results):
         g = _grounding(ex, r)
+        # On an unanswerable item the right answer is an abstention, so that
+        # is what passing means there; keyword recall has nothing to find.
+        passed = bool(r["pass"]) if ex.get("answerable", True) else g["abstained"]
         items.append({
             "id": item_key(ex["user"]),
-            "pass": bool(r["pass"]),
+            "pass": passed,
             "keyword_recall": r["keyword_recall"],
             "token_f1": r["token_f1"],
             "response": r["response"],
@@ -192,10 +195,13 @@ def run_suite(
     agent_gen_config: dict,
     seeds: Sequence[int] = DEFAULT_SEEDS,
     on_progress: Optional[Callable[[str], None]] = None,
+    context_mode: str = "retrieved",
 ) -> dict:
     """Run every suite run on *engine* and return the ``runs`` section.
 
     ``heldout_loss`` is ``None`` until the held-out documents exist (A1b).
+    *context_mode* applies to both quiz runs (see ``eval_quiz``); the
+    retrieval run always retrieves.
     """
     from grimoire_ai.llm.eval import grounding
     from grimoire_ai.llm.eval.quiz import eval_quiz
@@ -209,6 +215,7 @@ def run_suite(
     greedy = eval_quiz(
         engine=engine, examples=quiz_examples, gen_config=greedy_config(agent_gen_config),
         pass_threshold=PASS_THRESHOLD, on_progress=on_progress, seed=None,
+        context_mode=context_mode,
     )
     greedy_items = _quiz_items(quiz_examples, greedy["results"])
 
@@ -218,6 +225,7 @@ def run_suite(
         res = eval_quiz(
             engine=engine, examples=quiz_examples, gen_config=sampled_config(agent_gen_config),
             pass_threshold=PASS_THRESHOLD, on_progress=on_progress, seed=s,
+            context_mode=context_mode,
         )
         per_seed.append(_quiz_items(quiz_examples, res["results"]))
 
@@ -290,6 +298,7 @@ def build_baseline(
     repo_root: str | Path,
     device: str,
     created: Optional[str] = None,
+    context_mode: str = "retrieved",
 ) -> dict:
     """The complete baseline document for *runs*."""
     import torch
@@ -320,6 +329,7 @@ def build_baseline(
             "seeds": list(seeds),
             "greedy_max_new_tokens": GREEDY_MAX_NEW_TOKENS,
             "pass_threshold": PASS_THRESHOLD,
+            "context_mode": context_mode,
         },
         "checkpoint": {
             "path": repo_relative(checkpoint_path, root),
@@ -465,15 +475,31 @@ class Comparison:
     metrics: list[MetricComparison]
     win: bool
     regression: bool
+    # (candidate, reference). Different modes are the oracle diagnostic (A8b):
+    # a comparison of contexts, not a ship decision.
+    context_modes: tuple[str, str] = ("retrieved", "retrieved")
+
+    @property
+    def same_context(self) -> bool:
+        return self.context_modes[0] == self.context_modes[1]
 
     @property
     def ship(self) -> bool:
-        return self.win and not self.regression
+        return self.win and not self.regression and self.same_context
 
     def to_markdown(self) -> str:
         lines = [
             f"Candidate `{self.candidate}` against `{self.reference}` (paired, 95% intervals).",
             "",
+        ]
+        if not self.same_context:
+            lines += [
+                f"Context modes differ: candidate `{self.context_modes[0]}`, reference "
+                f"`{self.context_modes[1]}`. This compares contexts, not checkpoints; "
+                f"no ship decision.",
+                "",
+            ]
+        lines += [
             "| Metric | Reference | Candidate | Δ (95% CI) | p | Verdict |",
             "|---|---|---|---|---|---|",
         ]
@@ -660,7 +686,13 @@ def compare(
         candidate=candidate.get("name", "candidate"),
         reference=reference.get("name", "reference"),
         metrics=metrics, win=win, regression=regression,
+        context_modes=(baseline_context_mode(candidate), baseline_context_mode(reference)),
     )
+
+
+def baseline_context_mode(baseline: dict) -> str:
+    """The quiz runs' context mode; ``retrieved`` for files that predate A8b."""
+    return baseline.get("suite", {}).get("context_mode") or "retrieved"
 
 
 def _heldout_metric(cand: dict, ref: dict, *, resamples: int, seed: int, alpha: float) -> MetricComparison:

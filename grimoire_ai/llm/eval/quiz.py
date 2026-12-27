@@ -59,6 +59,9 @@ _TOKEN_RE = re.compile(r"[+-]?\d+(?:[./]\d+)?|[a-z]+(?:'[a-z]+)*")
 # quiz length keeps every (seed, question) stream distinct.
 SEED_STRIDE = 1_000_003
 
+# Which context a quiz question gets (roadmap A8b's oracle diagnostic).
+CONTEXT_MODES = ("retrieved", "no_ctx", "oracle")
+
 
 def question_seed(seed: int, index: int) -> int:
     """RNG seed for question *index* of a quiz run with seed *seed*."""
@@ -207,6 +210,7 @@ def eval_quiz(
     on_progress: Optional[Callable[[str], None]] = None,
     stop_event: Optional[threading.Event] = None,
     seed: Optional[int] = None,
+    context_mode: str = "retrieved",
 ) -> dict:
     """Run the model on each quiz question and score the responses.
 
@@ -231,11 +235,18 @@ def eval_quiz(
             ``temperature > 0`` -- an unseeded stochastic quiz run produced a
             misleadingly collapsed-looking result once before (see
             ``compare_checkpoints.py``'s docstring); don't repeat that here.
+        context_mode: Which context each question gets (roadmap A8b).
+            ``retrieved`` (default): whatever the engine retrieves.
+            ``no_ctx``: none. ``oracle``: the example's ``gold_context``
+            (none for an example without one).
 
     Returns:
         Dict with aggregate metrics and per-question ``results`` list.
     """
     from grimoire_ai.llm.inference.sampler import GenerationConfig
+
+    if context_mode not in CONTEXT_MODES:
+        raise ValueError(f"context_mode must be one of {CONTEXT_MODES}, got {context_mode!r}")
 
     def _log(msg: str) -> None:
         if on_progress:
@@ -276,7 +287,11 @@ def eval_quiz(
         if seed is not None:
             import torch
             torch.manual_seed(question_seed(seed, i))
-        response = engine.respond(question, gen_config=gen_config)
+        if context_mode == "retrieved":
+            response = engine.respond(question, gen_config=gen_config)
+        else:
+            override = (ex.get("gold_context") or "") if context_mode == "oracle" else ""
+            response = engine.respond(question, gen_config=gen_config, context_override=override)
         # What the prompt actually carried, for the grounding metrics (A8).
         # Engines without the attribute (or test doubles) record None.
         context = getattr(engine, "last_context", None)

@@ -15,8 +15,8 @@ whether a change makes Saga invent less. A8 adds metrics that do:
 - they are deterministic, so stored baseline files can be rescored;
 - they are reported by `compare` next to the existing metrics.
 
-The plan's oracle-context diagnostic (`no_ctx` / `retrieved` / `oracle`) and its dev set from
-held-out `open5e_qa` need these metrics. They come in A8b (§6).
+The plan's oracle-context diagnostic (`no_ctx` / `retrieved` / `oracle`) and its dev set need
+these metrics. They come in A8b (§8).
 
 ## 2. What the model was shown
 
@@ -128,8 +128,9 @@ agent-as-shipped quiz. The real numbers come with A1c.
 | PR | Scope | Who runs it |
 |---|---|---|
 | A8a | `grounding.py`; context capture in `PromptBuilder`, `InferenceEngine` and `eval_quiz`; suite version 2 with per-item fields and aggregates; `compare` rows; tests | Code and unit tests |
-| A8b | Dev set: 200–300 held-out `open5e_qa` examples with their gold context, checked against the fine-tune mix; a context mode on the suite (`retrieved`, `no_ctx`, `oracle`) for the three-way diagnostic; a `rescore` command that recomputes §3–§4 on a stored baseline | Code and unit tests |
+| A8b | Dev set with gold contexts and unanswerable items (§8); a context mode on the suite (`retrieved`, `no_ctx`, `oracle`) for the three-way diagnostic | Code and unit tests |
 | A8c | The oracle diagnostic on production: three runs, and the log row that decides between Part C and Part D first | Maintainer (GPU) |
+| A8d | A `rescore` command that recomputes §3–§4 on a stored baseline, with a grounding version recorded apart from the suite version | Code and unit tests |
 
 A1c (production's baseline) can run any time after A8a. It then has the grounding fields from
 the start.
@@ -153,3 +154,88 @@ grounding metric is promoted to primary or used to tune C7, C9 or C10.
    the rule always matches.
 5. **Context stored in the baseline** (§2), about 100 KB per file, so the metrics can be
    recomputed without a GPU.
+
+## 8. Dev set and context modes (A8b)
+
+Status: **proposed** (2026-12-27); decisions at the end of this section.
+
+### Why not held-out `open5e_qa` rows
+
+The plan proposed holding out 200–300 `open5e_qa` examples "not in the fine-tune mix". There are
+none: production's fine-tune (`combined_v2.jsonl`, 140,945 examples) contains all 3,205 of them.
+Held-out rows would partly measure memorized question/answer pairs, which inflates both the
+`no_ctx` and the `oracle` run and hides the reader's real ceiling.
+
+### What it is instead
+
+`evals/dev/open5e_dev.jsonl`, 300 items, built by `scripts/eval/build_dev_set.py` from the
+641 unique passages (322 monsters, 319 spells) in `open5e_qa.jsonl`'s `context` field. No API
+call. Each answerable item asks about a field the fine-tune's templates never asked about:
+
+| Template | Items | Candidates | Answer |
+|---|---|---|---|
+| `monster_passive_perception` | 30 | 322 | number from the Senses line |
+| `monster_ability_score` | 30 | 322 | one of six scores, chosen at random per monster |
+| `monster_attack_bonus` | 35 | 313 | `+N` of the first weapon or spell attack |
+| `monster_save_dc` | 35 | 183 | DC of the first trait or action with exactly one DC |
+| `monster_languages` | 25 | 193 | first two languages |
+| `monster_damage_immunities` | 20 | 124 | first two immunities |
+| `monster_condition_immunities` | 15 | 92 | first two conditions |
+| `spell_components` | 25 | 319 | `V, S, M` without the material's description |
+| `spell_saving_throw` | 25 | 105 | the ability, when the spell names exactly one |
+| `spell_damage` | 15 | 68 | dice and damage type, when the spell names one die size (before "At higher levels") |
+| unanswerable | 45 | | abstention |
+
+The fine-tune asked monsters for CR, HP, AC, type and speed, and spells for level and school,
+casting time, range, duration and the first sentence of the effect. Some answers can still occur
+in a trained target (a spell whose damage is in its first sentence), but no question/answer pair
+was trained.
+
+- **Gold context** is the span that holds the answer: the passage's header lines (name,
+  type or level, HP/AC or components, ability scores) plus the answering line, or the answering
+  paragraph for spells. A paragraph over 1,200 characters is cut to whole sentences around the
+  answer. The longest gold context is 1,368 characters, well within Saga's 512-token prompt
+  budget; whole passages (the Aboleth's runs past 2,000 characters) would be trimmed, and the
+  answer could fall off the end.
+- **Keywords** are the answer's value(s); the builder drops any item whose keyword isn't in its
+  gold context.
+- **Unanswerable items** (15%) ask the fine-tune's own question forms about invented names,
+  syllable combinations like "Grulumb" or "Drosszelgrul". The builder drops any name that occurs
+  in the agent's corpus (2 of 135 candidates did) or is a real Open5e name.
+- **Checks.** No question occurs in any `data/finetune/*.jsonl` (2.08 million questions) or in
+  the quiz: 0 overlaps. The same inputs and seed give the same file (SHA-256
+  `e18aeb6c…`, checked by rebuilding).
+- **License.** The passages are SRD 5.1 text, CC-BY-4.0; `evals/dev/README.md` carries the
+  attribution. This is the first SRD text committed to the repository; the corpus itself stays
+  gitignored.
+
+### Context modes
+
+`baseline.py run --context-mode {retrieved,no_ctx,oracle}` sets what each quiz question gets:
+the agent's retrieval (default, as before), no context, or the item's `gold_context` (none for
+an item without one). It goes through `InferenceEngine.respond(context_override=...)`, which
+skips retrieval and injects the given text, so the budget trim and `last_context` behave as in
+chat. The mode is recorded as `suite.context_mode`; files without it were `retrieved`.
+
+`compare` accepts two files with different modes, which is how the diagnostic reads: `retrieved`
+against `no_ctx` is what retrieval adds, `oracle` against `retrieved` is what better retrieval
+could still add. The table then says the modes differ, and the result is never a ship.
+
+**Pass on unanswerable items** means a correct abstention. Keyword recall over an empty keyword
+list is 1.0, so without this every unanswerable item would pass.
+
+### Decisions (proposed)
+
+1. **New questions on trained passages** rather than held-out rows, which don't exist for
+   production.
+2. **Gold context is the answering span**, not the whole passage, so `oracle` isn't undone by
+   the budget trim.
+3. **A dev-only set, committed.** It is for fitting (C7, C9 and C10 thresholds, the decoding
+   ablation) and the diagnostic; the quiz stays the test set. A3's quiz items will be written
+   by hand, not with these templates, so tuning on the dev set doesn't fit the test set's form.
+4. **Five seeds for the diagnostic** (the command in `scripts/eval/baseline.py`'s docstring):
+   300 items × 6 generations × 3 modes is 5,400 generations; ten seeds would double it for a
+   question about large gaps.
+5. **No suite version bump.** Defaults behave as before; the only scoring change (pass on
+   unanswerable items) touches items no earlier file has.
+

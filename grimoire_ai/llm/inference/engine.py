@@ -417,6 +417,7 @@ class InferenceEngine:
         query: str,
         top_k_corpus: int = 5,
         gen_config: Optional[GenerationConfig] = None,
+        context_override: Optional[str] = None,
     ) -> str:
         """Generate a response to a user query.
 
@@ -434,6 +435,11 @@ class InferenceEngine:
                 context.  Ignored when no corpus is attached.
             gen_config: Per-call generation config override.  Falls back to
                 ``self.gen_config`` when ``None``.
+            context_override: When set, skip retrieval and inject this text
+                as the context instead; ``""`` injects none. For the eval
+                suite's context modes (roadmap A8b: ``oracle`` gives the gold
+                passage, ``no_ctx`` gives nothing). The math tool's context
+                is unaffected. The prompt's budget trim still applies.
 
         Returns:
             The generated response as a plain-text string, with leading and
@@ -442,7 +448,16 @@ class InferenceEngine:
         cfg = gen_config if gen_config is not None else self.gen_config
 
         math_results = self._math_context(query)
-        results = math_results + self._retrieve(query, top_k=top_k_corpus)
+        if context_override is None:
+            retrieved = self._retrieve(query, top_k=top_k_corpus)
+        elif context_override:
+            retrieved = [QueryResult(
+                multi_token=(), next_token=None, score=1.0, source="context_override",
+                excerpt=context_override,
+            )]
+        else:
+            retrieved = []
+        results = math_results + retrieved
 
         prompt_ids = self.prompt_builder.build(query, results)
         ctx_ids = PromptBuilder.context_ids(prompt_ids)

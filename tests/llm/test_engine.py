@@ -245,6 +245,27 @@ def test_last_context_records_what_the_prompt_carried() -> None:
             assert engine.last_context == ""
 
 
+def test_context_override_replaces_retrieval() -> None:
+    """``context_override`` injects the given text without querying the corpus (A8b)."""
+    corpus = MagicMock()
+    with tempfile.TemporaryDirectory() as tmp:
+        ckpt, tok = _save_artifacts(tmp)
+        engine = InferenceEngine(checkpoint_path=ckpt, tokenizer_path=tok, corpus=corpus, device="cpu")
+        captured: list[list[int]] = []
+
+        def _fake_generate(model, prompt_ids, config=None, device="cpu", **_kwargs):
+            captured.append(prompt_ids)
+            return []
+
+        with patch("grimoire_ai.llm.inference.engine.generate", _fake_generate):
+            engine.respond("grapple speed", context_override="speed zero")
+            assert SEP_ID in captured[-1]
+            assert engine.last_context and "speed zero".startswith(engine.last_context)
+            engine.respond("grapple speed", context_override="")
+            assert SEP_ID not in captured[-1] and engine.last_context == ""
+    corpus.query.assert_not_called()
+
+
 def test_no_corpus_means_no_context_block() -> None:
     """Without a corpus the prompt must be the query-only layout (no SEP)."""
     with tempfile.TemporaryDirectory() as tmp:

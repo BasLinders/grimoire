@@ -79,6 +79,10 @@ Cheap stopgap while A3 is written: hold out 200 to 300 `open5e_qa` examples that
 fine-tune mix. They already carry a byte-exact gold context and a template-derived answer. Use
 them as a **dev** set only (ground rule 3 still applies to the real quiz).
 
+> **Update (2026-12-27).** Production's fine-tune contains every `open5e_qa` row, so there is
+> nothing to hold out. The dev set asks new questions about the same passages instead:
+> [hallucination_metrics.md](hallucination_metrics.md) §8.
+
 ### The decisive diagnostic: oracle-context run ☐
 
 Run the suite three ways on the same items:
