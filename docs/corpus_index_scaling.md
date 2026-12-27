@@ -4,6 +4,9 @@ Not started. Scoped 2026-08-16 after live-debugging a stuck
 `scripts/eval/evaluate.py --corpus-dir data/corpus/saga/` run; parked here for
 whoever picks it up next rather than solved inline.
 
+> **Update (2026-12-27).** Design for the fix: [retrieval_fts5.md](retrieval_fts5.md) (SQLite
+> FTS5, which also gives BM25, roadmap C6). Stopgap in place: `corpus_include` in `agents.json`.
+
 ## The problem
 
 `CorpusIndex` (`grimoire_ai/corpus/index.py`) holds its entire lexical

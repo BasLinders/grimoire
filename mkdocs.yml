@@ -44,6 +44,7 @@ nav:
       - Hallucination metrics (A8): hallucination_metrics.md
       - Scoped kNN-LM and best-of-N (C1): KNN_LM.md
       - Corpus index memory scaling (C3): corpus_index_scaling.md
+      - Disk-backed BM25 retrieval (C3, C6): retrieval_fts5.md
       - Known bugs: known_bugs.md
   - History:
       - Phase plan: history/PLAN.md
