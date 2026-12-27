@@ -148,15 +148,22 @@ def _cmd_compare(args: argparse.Namespace) -> int:
         found = bl.find_baselines_for_checkpoint(
             args.baselines_dir, bl.sha256_file(prod), exclude=[args.candidate],
         )
-        if not found:
-            print(f"No baseline in {args.baselines_dir} for production's checkpoint ({prod}). "
+        matching = bl.default_reference(
+            found, candidate, bl.agent_fields(registry.get(args.agent)),
+        )
+        if not matching:
+            print(f"No baseline in {args.baselines_dir} of production as agents.json configures "
+                  f"it ({prod}, the candidate's quiz and context mode). "
                   f"Run: python scripts/eval/baseline.py run --agent {args.agent}")
+            if found:
+                print("Measured on production's checkpoint with other settings (name one as "
+                      "REFERENCE):\n  " + "\n  ".join(str(f) for f in found))
             return 1
-        if len(found) > 1:
-            print("Several baselines were measured on production's checkpoint; name the "
-                  "reference explicitly:\n  " + "\n  ".join(str(f) for f in found))
+        if len(matching) > 1:
+            print("Several baselines match production; name the reference explicitly:\n  "
+                  + "\n  ".join(str(f) for f in matching))
             return 1
-        ref_path = found[0]
+        ref_path = matching[0]
     reference = bl.load_baseline(ref_path)
     try:
         result = bl.compare(candidate, reference, resamples=args.resamples)

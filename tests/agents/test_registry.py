@@ -319,3 +319,53 @@ def test_router_uses_the_filtered_corpus(tmp_path):
     router = reg.build_router()
     sources = {r.source for r in router._corpora["saga"].query("dragon grappled", top_k=5)}
     assert sources and all(s.lower().startswith("srd_") for s in sources)
+
+
+# ---------------------------------------------------------------------------
+# retrieval.backend
+# ---------------------------------------------------------------------------
+
+def _backend_registry(tmp_path, retrieval) -> AgentRegistry:
+    reg = _corpus_registry(tmp_path, include=["srd_*.txt"])
+    data = json.loads(reg._path.read_text(encoding="utf-8"))
+    data["saga"]["retrieval"] = retrieval
+    return AgentRegistry(_write_registry(tmp_path, data))
+
+
+def test_retrieval_backend_defaults_to_lexical(tmp_path):
+    assert _corpus_registry(tmp_path).get("saga").retrieval_backend == "lexical"
+
+
+def test_fts5_backend_builds_an_fts_corpus_of_the_filtered_files(tmp_path):
+    from grimoire_ai.corpus.fts import FtsCorpus
+
+    reg = _backend_registry(tmp_path, {"backend": "fts5"})
+    corpus = reg._agent_corpus(reg.get("saga"))
+    try:
+        assert isinstance(corpus, FtsCorpus)
+        assert corpus.path.name.startswith("fts-") and corpus.path.suffix == ".sqlite"
+        sources = {r.source for r in corpus.query("grappled dragon", top_k=5)}
+        assert sources == {"srd_combat"}
+    finally:
+        corpus.close()
+
+
+def test_router_uses_the_agents_backend(tmp_path):
+    from grimoire_ai.corpus.fts import FtsCorpus
+
+    router = _backend_registry(tmp_path, {"backend": "fts5"}).build_router()
+    corpus = router._corpora["saga"]
+    try:
+        assert isinstance(corpus, FtsCorpus)
+    finally:
+        corpus.close()
+
+
+@pytest.mark.parametrize("bad, match", [
+    ({"backend": "bm25"}, "retrieval.backend"),
+    ({"backend": "fts5", "tiers": []}, "unknown retrieval setting"),
+    ("fts5", "retrieval must be an object"),
+])
+def test_retrieval_block_is_validated(tmp_path, bad, match):
+    with pytest.raises(ValueError, match=match):
+        _backend_registry(tmp_path, bad)

@@ -99,6 +99,21 @@ example above shows how to give an agent a filtered corpus; to try it with Saga,
 fields back to its entry. The index is cached per set of files in
 `{corpus_dir}/.cache/lexical-<hash>.pkl`.
 
+`retrieval` (optional) picks the backend for those files:
+
+```json
+"retrieval": {"backend": "fts5"}
+```
+
+`"lexical"` (the default) is the in-memory Jaccard index above. `"fts5"` is BM25 over an SQLite
+FTS5 database of paragraph passages, each led by its section heading, cached as
+`{corpus_dir}/.cache/fts-<hash>.sqlite` ([retrieval_fts5.md](retrieval_fts5.md)). It is on disk,
+so memory doesn't grow with the corpus, and on the dev set it finds the answering passage in the
+top 5 for 98% of questions, against 0.4% for Jaccard. Its scores are BM25 values, unbounded,
+not Jaccard ones: CRAG's thresholds (0.3 and 0.7 by default) are meaningless for it until C3c
+fits them, so try it without `crag` for now. Measure a corpus with
+`python scripts/eval/eval_retrieval_dev.py` (no model needed).
+
 ---
 
 ## 3 — Single-turn inference (Python API)

@@ -1,7 +1,8 @@
 # Disk-backed BM25 retrieval with tiers (C3 + C6)
 
 Design note for roadmap items C3 (corpus index memory) and C6 (BM25 instead of Jaccard), which
-this note merges into one track. Status: **proposed** (2026-12-27); decisions in §8.
+this note merges into one track. Status: **accepted** (2026-12-27), decisions in §8; C3a
+implemented (§7).
 
 ## 1. Goal
 
@@ -161,7 +162,27 @@ No score normalization: a squashing function would only move the arbitrary choic
 
 C6 is done with C3a. C3's option 3 (disk-backed index) is done with C3a.
 
-## 8. Decisions (proposed)
+**C3a as built.** Two things the prototype didn't do: setext headings (`Adventuring` over
+`=====`, the SRD files' format) also start a chunk, and a database records its index version and
+chunk size, so a chunker change rebuilds it. A database is built to a temporary file and moved
+into place. The tier column is written (empty for now) so C3b needs no schema change.
+`scripts/eval/eval_retrieval_dev.py` on Saga's 70 rules files (5.4 MiB):
+
+| Backend | hit@1 | hit@3 | hit@5 | ms per query |
+|---|---|---|---|---|
+| FTS5 + BM25 | 76.9% | 93.3% | 98.4% | 2.3 |
+
+Weakest template: ability scores (hit@1 23%, hit@5 87%). Most top-1 misses retrieve the right
+entity, but its 5etools entry: a stub with name, size, type and CR and no stat block, often twice
+(the same monster in `5etools_bestiary_0000` and `_0001`). BM25's length normalization ranks the
+short stub above the full Open5e entry, which then comes second or third ("Adult Red Dragon's
+Strength score": two stubs, then the stat block). Deduplicating identical passages, or leaving
+the stub files out of the rules tier, is C3b's to measure. Top-1 BM25 scores (p10 / p50 / p90):
+hits 13.6 / 18.6 / 28.6, misses (hit@1 false) 12.9 / 20.3 / 29.6, unanswerable 4.5 / 8.8 / 14.1.
+So the top-1 score doesn't separate a hit from a miss (both name the right entity), but it does
+separate answerable from unanswerable questions: what C3c and C7 fit their thresholds on.
+
+## 8. Decisions (accepted)
 
 1. **SQLite FTS5 instead of an in-memory BM25** (`rank_bm25` or our own). On disk, flat memory,
    standard library, and fast enough (§3).
