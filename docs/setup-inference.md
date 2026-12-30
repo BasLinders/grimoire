@@ -1,8 +1,10 @@
 # Setting Up Inference
 
-This guide covers running Grimoire for inference — via a named agent, the Python API, the interactive terminal CLI, or the Chat UI.
+This guide covers running a trained Grimoire model: as a named agent, from Python, in the
+terminal chat, in the chat app, or in Docker.
 
-A trained checkpoint is required. If you do not have one yet, see [setup-training.md](setup-training.md).
+You need a checkpoint (`.pt`) and the tokenizer (`bpe.json`) it was trained with. No checkpoint
+ships with the repository; [setup-training.md](setup-training.md) shows how to train one.
 
 ---
 
@@ -11,379 +13,394 @@ A trained checkpoint is required. If you do not have one yet, see [setup-trainin
 | Requirement | Minimum | Notes |
 |---|---|---|
 | Python | 3.10 | |
-| RAM | 4 GB | More if using a large corpus |
-| GPU | — (CPU works) | CUDA or Apple Silicon (MPS) auto-detected; 10–30× faster generation |
+| RAM | 4 GB | More for a large retrieval corpus |
+| GPU | none (CPU works) | CUDA, or MPS on Apple Silicon, is picked automatically when available |
 
 ---
 
-## 1 — Install
-
-### CPU only
+## 1. Install
 
 ```bash
 git clone https://github.com/BasLinders/grimoire.git
 cd grimoire
-pip install -e "."
+pip install -e "."          # add the ui extra for the chat app: pip install -e ".[ui]"
 ```
 
-### CUDA on Windows or Linux (RTX card)
+For an NVIDIA GPU, install a CUDA build of PyTorch first; for a CPU-only Linux machine, the
+CPU wheel (see [setup-training.md §1](setup-training.md#1-install)). Apple Silicon needs nothing
+extra. The `encoder` extra adds the MiniLM / MPNet encoders and cross-encoder rerankers, and
+`quantize` adds torchao for int8 quantization.
 
-```bash
-pip install torch --index-url https://download.pytorch.org/whl/cu124
-pip install -e "."
-```
-
-### Apple Silicon (macOS, MPS)
-
-No separate install — MPS support ships in the standard PyPI `torch` wheel:
-
-```bash
-git clone https://github.com/BasLinders/grimoire.git
-cd grimoire
-pip install -e "."
-```
-
-### Chat UI (optional)
-
-```bash
-pip install -e ".[ui]"
-```
+Every way of running the model picks CUDA if available, then MPS, then CPU. Pass
+`device="cpu"` to `InferenceEngine` to override.
 
 ---
 
-## 2 — Load a named agent
+## 2. Load a named agent
 
-The simplest way to run inference. `agents.json` at the project root maps agent names to their checkpoint, vocabulary, corpus directories, and generation defaults. `AgentRegistry.build_engine()` loads everything in one call.
+`agents.json` in the project root maps agent names to a checkpoint, tokenizer, optional
+retrieval corpus and generation settings. `AgentRegistry` builds an engine from an entry in one
+call:
 
 ```python
 from grimoire_ai.agents.registry import AgentRegistry
+from grimoire_ai.state.conversation import ConversationState
 
-registry = AgentRegistry("agents.json")   # loads agents.json
-engine   = registry.build_engine("saga")  # checkpoint + corpus auto-loaded
+engine = AgentRegistry("agents.json").build_engine("saga")
+
+state = ConversationState()
+print(engine.chat("What happens when a creature is grappled?", state))
 ```
 
-`agents.json` entry format:
+The repository's own entry for Saga:
 
 ```json
 {
     "saga": {
         "display_name": "Saga",
-        "description":  "D&D rules, encounter mathematics, and data-science assistant.",
-        "checkpoint":   "checkpoints/saga/latest.pt",
+        "description": "D&D rules, encounter mathematics, and data-science assistant.",
+        "checkpoint":   "checkpoints/finetune/general-expansion-v1-dehedged/step_0013213.pt",
         "vocab":        "data/tokenizer/bpe.json",
-        "corpus_dirs":  ["data/corpus/saga/"],
-        "corpus_include": ["srd_*.txt", "open5e_*.txt", "5etools_*.txt", "dnd_*.txt",
-                           "encounter_*.txt", "dice_*.txt"],
         "gen_config": {
             "max_new_tokens": 256,
-            "temperature":    0.8,
-            "top_k":          50,
-            "top_p":          0.9
-        }
+            "temperature": 0.8,
+            "top_k": 50,
+            "top_p": 0.9,
+            "repetition_penalty": 1.3,
+            "loop_guard_max_repeats": 3,
+            "loop_guard_max_period": 16,
+            "loop_guard_template_match_ratio": 0.6
+        },
+        "crag": true,
+        "corrective_retry": true
     }
 }
 ```
 
-All paths in `agents.json` are resolved relative to the file's location. `corpus_dirs` is optional — omit it for a model-only agent.
+Point `checkpoint` at your own file. Paths are resolved relative to `agents.json`'s directory.
 
-`corpus_include` (optional) limits retrieval to the `.txt` files whose names match one of its
-patterns (case-insensitive `fnmatch`); without it, every `.txt` file in `corpus_dirs` is indexed.
-It matters for a directory like `data/corpus/saga/`, which is also the pretraining corpus
-(Gutenberg books, RPG Stack Exchange, wiki pages): the lexical index of all 538 MiB needs an
-estimated 59 GiB of RAM (roadmap C3). The six patterns above select the 70 rules and reference
-files (5.4 MiB), which index in seconds in about 0.25 GiB.
+| Field | Required | Meaning |
+|---|---|---|
+| `display_name` | yes | Name shown in the chat app |
+| `checkpoint` | yes | Model checkpoint (`.pt`) |
+| `vocab` | yes | Tokenizer (`bpe.json`) the checkpoint was trained with |
+| `description` | no | Shown in the chat app when the agent loads |
+| `gen_config` | no | Default generation settings: any field of `GenerationConfig` ([§5](#5-generation-settings)) |
+| `corpus_dirs` | no | Directories whose `.txt` files form the retrieval corpus. Without it, the agent answers from its weights alone |
+| `corpus_include` | no | File-name patterns (case-insensitive `fnmatch`); only matching `.txt` files are indexed |
+| `retrieval` | no | `{"backend": "lexical"}` (default) or `{"backend": "fts5"}` ([§4](#4-retrieval)) |
+| `crag` | no | Classify each retrieved passage and drop or demote weak ones |
+| `crag_lower_threshold` / `crag_upper_threshold` | no | CRAG's score cut-offs, default 0.3 / 0.7 (meant for lexical scores) |
+| `corrective_retry` | no | Retry retrieval once with a wider pool when no passage clears CRAG's upper threshold. Needs `crag` |
+| `lora_path` | no | A `.lora` adapter applied on top of the checkpoint |
 
-The repository's own `agents.json` currently gives Saga **no corpus at all**: its lexical
-retrieval measured worse than answering without it (quiz pass rate 12.0% against 20.8%). The
-example above shows how to give an agent a filtered corpus; to try it with Saga, add those two
-fields back to its entry. The index is cached per set of files in
-`{corpus_dir}/.cache/lexical-<hash>.pkl`.
-
-`retrieval` (optional) picks the backend for those files:
+**Saga answers without retrieval for now.** Its entry has no `corpus_dirs`, so `crag` and
+`corrective_retry` have nothing to act on. Lexical retrieval measured worse than none: quiz pass
+rate 12.0% with it against 20.8% without, because it rarely found the right passage and the
+model copies what it is given. Retrieval comes back once a backend beats the no-retrieval
+baseline. To retrieve anyway, give the agent a corpus, for example the rules and reference files
+of the Saga corpus:
 
 ```json
-"retrieval": {"backend": "fts5"}
+"corpus_dirs":    ["data/corpus/saga/"],
+"corpus_include": ["srd_*.txt", "open5e_*.txt", "5etools_*.txt", "dnd_*.txt",
+                   "encounter_*.txt", "dice_*.txt"],
+"retrieval":      {"backend": "fts5"}
 ```
 
-`"lexical"` (the default) is the in-memory Jaccard index above. `"fts5"` is BM25 over an SQLite
-FTS5 database of paragraph passages, each led by its section heading, cached as
-`{corpus_dir}/.cache/fts-<hash>.sqlite` ([retrieval_fts5.md](retrieval_fts5.md)). It is on disk,
-so memory doesn't grow with the corpus, and on the dev set it finds the answering passage in the
-top 5 for 98% of questions, against 0.4% for Jaccard. Its scores are BM25 values, unbounded,
-not Jaccard ones: CRAG's thresholds (0.3 and 0.7 by default) are meaningless for it until C3c
-fits them, so try it without `crag` for now. Measure a corpus with
-`python scripts/eval/eval_retrieval_dev.py` (no model needed).
+Use `corpus_include` when the directory also holds pre-training text. The full production Saga
+directory (538 MiB, including books and forum dumps) would need an estimated 59 GiB of RAM as a
+lexical index. These six patterns select its 70 rules and reference files (5.4 MiB), which index
+in seconds.
+
+`build_engine(key, checkpoint=PATH)` swaps in another checkpoint with everything else as
+configured: that is how the eval suite measures a candidate as the agent.
 
 ---
 
-## 3 — Single-turn inference (Python API)
-
-```python
-from grimoire_ai.llm.inference.engine import InferenceEngine
-
-engine = InferenceEngine(
-    checkpoint_path="checkpoints/finetune/step_0000500.pt",
-    tokenizer_path="data/tokenizer/bpe.json",
-)
-
-response = engine.respond("What is the speed of a grappled creature?")
-print(response)
-```
-
-The engine auto-detects CUDA, falls back to MPS on Apple Silicon, then CPU.
-
----
-
-## 4 — Multi-turn chat (Python API)
+## 3. Python API without an agent
 
 ```python
 from grimoire_ai.llm.inference.engine import InferenceEngine
 from grimoire_ai.state.conversation import ConversationState
 
 engine = InferenceEngine(
-    checkpoint_path="checkpoints/finetune/step_0000500.pt",
+    checkpoint_path="checkpoints/saga/step_0000300.pt",
     tokenizer_path="data/tokenizer/bpe.json",
 )
-state = ConversationState()
 
+# Single turn
+print(engine.respond("What is the speed of a grappled creature?"))
+
+# Multi-turn: the state carries the history into every prompt
+state = ConversationState()             # keeps at most max_turns=20 turns
 r1 = engine.chat("What happens when a creature is grappled?", state)
-r2 = engine.chat("How do I escape the grapple?", state)  # model sees prior turn
-print(r1)
-print(r2)
+r2 = engine.chat("How do I escape the grapple?", state)
 ```
 
-`ConversationState` packs the full turn history into each prompt, dropping the oldest turns first when the token budget runs out.
+`chat_stream(query, state)` yields the reply as it is generated. A bare `InferenceEngine` uses
+`GenerationConfig()` defaults: 128 new tokens, temperature 1.0, no repetition penalty, which
+differ from an agent's `gen_config`. Pass `gen_config=` to the constructor or to each call
+([§5](#5-generation-settings)).
+
+The prompt is packed newest-first: retrieved context between `<SEP>` markers, then the turns,
+then the current query. When the token budget runs out, the oldest turns are dropped first, then
+the context is trimmed; the current query is always kept.
+
+Any checkpoint from `grimoire-train`, `grimoire-finetune` or `finetune_saga.py` loads this way,
+since it stores its own model configuration. A pre-trained checkpoint that hasn't been fine-tuned
+continues the text instead of answering. A `.lora` file is not a checkpoint: load it on top of
+its base with `engine.load_lora(path)`.
 
 ---
 
-## 5 — Corpus-grounded responses
+## 4. Retrieval
 
-### Semantic retrieval (recommended)
+With a corpus attached, the engine retrieves passages for each query and puts them in the
+prompt. There are three retrievers; all return `QueryResult` objects (`score`, `source`,
+`excerpt`), so the rest of the pipeline treats them alike.
 
-`build_semantic_corpus` embeds every corpus passage with the model's own learned representations and builds an index for cosine-similarity retrieval. Because the same model generates replies, retrieval and generation share the same representation space — there is no separate embedding server.
+| Retriever | Scores | Memory | Use |
+|---|---|---|---|
+| Lexical (`GrimoireCorpus`): Jaccard on stemmed 4-grams | 0 to 1 | Whole index in RAM | Default for agents; small corpora |
+| BM25 (`FtsCorpus`): SQLite FTS5 over heading-led passages of up to 1,200 characters | BM25, unbounded | On disk | Large corpora. Best measured: on the dev set it finds the answering passage in the top 5 for 98% of questions, against 0.4% for Jaccard ([retrieval_fts5.md](retrieval_fts5.md)) |
+| Semantic (`SemanticRetriever`): cosine similarity of embeddings | −1 to 1 | Vectors in RAM | The model's own embeddings, or MiniLM / MPNet with the `encoder` extra |
+
+Measure a corpus with `python scripts/eval/eval_retrieval_dev.py` (no model needed).
+
+### Semantic retrieval with the model's embeddings
 
 ```python
 from pathlib import Path
-from grimoire_ai.llm.inference.engine import InferenceEngine
-from grimoire_ai.state.conversation import ConversationState
 
-engine = InferenceEngine(
-    checkpoint_path="checkpoints/finetune/step_0000500.pt",
-    tokenizer_path="data/tokenizer/bpe.json",
-    retrieval_threshold=0.0,  # only inject context when cosine score ≥ 0.0
-)
-
-# Read corpus files and build the semantic index (runs once at startup).
 documents = [
     (path.read_text(encoding="utf-8"), path.stem)
     for path in sorted(Path("data/corpus/saga/").glob("*.txt"))
 ]
-engine.build_semantic_corpus(documents)
-
-state = ConversationState()
-response = engine.chat("What happens when a creature is grappled?", state)
-print(response)
+engine.build_semantic_corpus(documents)   # replaces engine.corpus
+engine.retrieval_threshold = 0.0
 ```
 
-`build_semantic_corpus` chunks each document into passages (~400-character windows), embeds them in batches, L2-normalizes the vectors, and attaches the `SemanticRetriever` as `engine.corpus`. The index is held in memory and does not need to be rebuilt between queries.
+Each document is split into passages of about 400 characters at paragraph boundaries. Each
+passage is embedded by the transformer (mean-pooled final hidden states, L2-normalized), and the
+query is embedded the same way. Embedding runs at load time and takes a while for a large corpus
+on CPU. Retrieval quality depends on the checkpoint: early in training, scores are similar for
+every passage.
 
-### Lexical retrieval (Jaccard — lightweight fallback)
-
-For environments without a GPU or when fast startup matters more than semantic accuracy, the lexical `GrimoireCorpus` (stemmed 4-gram index, Jaccard scoring) is available with no embedding cost.
+### Lexical retrieval
 
 ```python
 from grimoire_ai.corpus.corpus import GrimoireCorpus
-from grimoire_ai.llm.inference.engine import InferenceEngine
 
 corpus = GrimoireCorpus()
-corpus.add_text(
-    "A grappled creature has its speed reduced to zero. "
-    "The condition ends if the grappler is incapacitated.",
-    source="dnd_srd",
-)
+corpus.add_text("A grappled creature has its speed reduced to zero.", source="srd_conditions")
 
 engine = InferenceEngine(
-    checkpoint_path="checkpoints/finetune/step_0000500.pt",
+    checkpoint_path="checkpoints/saga/step_0000300.pt",
     tokenizer_path="data/tokenizer/bpe.json",
     corpus=corpus,
 )
-
-response = engine.respond("What happens when a creature is grappled?", top_k_corpus=3)
-print(response)
+print(engine.respond("What happens when a creature is grappled?", top_k_corpus=3))
 ```
 
-### Retrieval router — threshold
+The index is built from stemmed n-grams, but the prompt gets an excerpt of the original text.
 
-Both retrieval backends respect `retrieval_threshold`. When set, the engine checks the top result's score before injecting context:
+### Retrieval threshold
 
-- If the best passage scores **at or above** the threshold → the passages are injected into the prompt (grounded generation).
-- If the best passage scores **below** the threshold → the engine answers without grounding (pure-chat).
-
-This ensures that conversational queries ("thanks, that helped") never get irrelevant corpus passages bolted onto their prompt.
+`retrieval_threshold` gates retrieval on the top result's score: at or above it, passages go into
+the prompt; below it, the engine answers without context, so small talk ("thanks, that helped")
+doesn't get unrelated passages. `None` (the default) always injects. The value depends on the
+retriever's scale: around 0.0 for cosine scores, a small positive value (for example 0.1) for
+lexical scores. BM25 scores have no fixed scale, and CRAG's default thresholds don't apply to
+them either: leave `crag` off with `fts5` until thresholds are fitted for it.
 
 ```python
-# Semantic cosine scores are in [-1, 1].
-# 0.0 means "only ground the answer when there is at least some match."
-engine = InferenceEngine(
-    ...,
-    retrieval_threshold=0.0,
-)
-
-# You can also adjust it after loading:
-engine.retrieval_threshold = 0.15  # more selective
-engine.retrieval_threshold = None  # always inject context (old behaviour)
+engine.retrieval_threshold = 0.15   # more selective
+engine.retrieval_threshold = None   # always inject
 ```
 
-### How retrieval works
-
-**Semantic path (`SemanticRetriever`):**
-
-1. At load time, each corpus document is split into ~400-character passage chunks.
-2. Each passage is encoded by the transformer and mean-pooled to a `d_model`-dimensional vector, then L2-normalized.
-3. At query time, the query is embedded the same way and dot-producted against all passage vectors (equivalent to cosine similarity for normalized vectors).
-4. The top-k passages are returned as `QueryResult` objects. The retrieval router checks the top score against the threshold before injecting context.
-
-**Lexical path (`GrimoireCorpus`):**
-
-The corpus engine indexes stemmed 4-gram multi-tokens from every added text. At query time it scores candidates by Jaccard similarity and returns the top-k results. Each result is an unstemmed 200-character excerpt — the LLM always sees natural prose, not stemmed tokens.
-
-Both backends return the same `QueryResult` objects, so `PromptBuilder` handles them identically.
+`respond()` and `chat()` retrieve 5 passages by default (`top_k_corpus`).
 
 ---
 
-## 6 — Tuning generation behavior
+## 5. Generation settings
 
 ```python
 from grimoire_ai.llm.inference.sampler import GenerationConfig
 
 config = GenerationConfig(
     max_new_tokens=256,
-    temperature=0.8,        # higher = more varied, lower = more focused
-    top_k=50,               # keep only the 50 most likely next tokens
-    top_p=0.9,              # nucleus: cut off the tail of the distribution
-    repetition_penalty=1.1, # penalise already-generated tokens (1.0 = off)
+    temperature=0.8,         # higher = more varied, lower = more focused
+    top_k=50,                # sample from the 50 most likely tokens only
+    top_p=0.9,               # and from the smallest set covering 90% probability
+    repetition_penalty=1.3,  # discount tokens already generated (1.0 = off)
+    loop_guard_max_repeats=3,  # forbid extending a loop past 3 repeats (0 = off)
 )
-
-response = engine.respond("Explain advantage and disadvantage.", gen_config=config)
+print(engine.respond("Explain advantage and disadvantage.", gen_config=config))
 ```
 
-**Parameter guidance:**
+| Field | Default | Notes |
+|---|---|---|
+| `max_new_tokens` | 128 | Generation also stops at `<EOS>` |
+| `temperature` | 1.0 | Near 0 is greedy |
+| `top_k` / `top_p` | 50 / 0.9 | 0 / 1.0 disable them |
+| `repetition_penalty` | 1.0 | Small models loop easily; Saga uses 1.3 |
+| `adaptive_temperature` | `False` | Sets temperature per token from the model's confidence; ignores `temperature` |
+| `loop_guard_max_repeats` | 0 (off) | Hard-bans the token that would extend a repeating loop |
+| `loop_guard_max_period` | 4 | Longest repeating block checked, in tokens; Saga uses 16 to catch repeated sentences |
+| `loop_guard_template_match_ratio` | 1.0 | Below 1.0 also catches loops that change a value each cycle; Saga uses 0.6 |
 
-| Parameter | Conservative | Balanced | Creative |
-|---|---|---|---|
-| `temperature` | 0.5 | 0.8 | 1.2 |
-| `top_k` | 20 | 50 | 100 |
-| `top_p` | 0.8 | 0.9 | 0.95 |
-| `repetition_penalty` | 1.2 | 1.1 | 1.0 |
+Other engine options, set on the constructor or as attributes after loading:
 
-You can also pass `gen_config` per-call to override the engine's default:
-
-```python
-engine.chat("Roll for initiative", state, gen_config=GenerationConfig(max_new_tokens=64))
-```
+| Option | Does |
+|---|---|
+| `math_tool=MathTool()` | Computes arithmetic in the query and puts the result in the context; resolves `<TOOL:python>` tags in replies |
+| `stat_block_constraint=StatBlockConstraint(engine.tokenizer)` | Restricts generated Challenge Rating, XP, AC and HP values to well-formed ones |
+| `reranker=…`, `rerank_candidates=20` | Rescores a wider candidate pool with a cross-encoder (`encoder` extra) |
+| `quantize=True` | int8 quantization of linear layers; CPU only, not with LoRA |
 
 ---
 
-## 7 — Chat UI
+## 6. Chat app
 
 ```bash
-python -m grimoire_ai.ui.chat_app
+grimoire-chat-ui            # or: python -m grimoire_ai.ui.chat_app
 ```
 
-Open `http://localhost:7861` — a dedicated app, separate from the training/eval UI (`python -m grimoire_ai.ui`):
+It opens `http://localhost:7861`, separate from the training app (`grimoire-ui`, port 7860).
+Settings are in the sidebar:
 
-1. **Select an agent** from the sidebar dropdown (populated from `agents.json`) and click **Load agent** — the engine and corpus load automatically.
-2. Or expand **Load checkpoint manually** to load any `.pt` file directly.
-   - Optionally enter a **Corpus directory** path to ground replies in your corpus.
-   - The **Semantic retrieval** checkbox (on by default) uses the model's own embeddings. Uncheck for faster lexical Jaccard matching.
-   - The **Retrieval threshold** slider (default `0.0`) controls the routing gate — drag right to be more selective, drag to `-1.0` to always inject context.
-3. Adjust the sampling sliders (temperature, top-k, top-p, max tokens).
-4. Type a query and click **Send**. Click **Clear conversation** to reset history.
+- **Select agent** lists the agents in `agents.json`, with **Auto-route** first: Auto-route
+  sends each query to the agent whose corpus matches it best (above the **Routing threshold**),
+  falling back to the first agent. Choosing an agent fills the generation sliders and the loop
+  guard checkbox from its `gen_config`. Click **Load agent**.
+- **Load checkpoint manually** loads any `.pt` with a vocabulary, an optional **Corpus
+  directory** (every `.txt` file in it), int8 quantization, a LoRA adapter, the math tool and the
+  stat-block constraint. Click **Load model**.
+- **Retrieval configuration** applies to both: the **Embedding backend** (Model, MiniLM, MPNet or
+  Lexical), the **Retrieval threshold** (default 0.0; −1.0 always injects), a reranker, and a
+  CRAG filter with its two thresholds.
+- **Generation controls**: adaptive temperature, temperature, top-k, top-p, max new tokens
+  (default 128), and **Prevent repetition loops**.
+- **Dataset builder** saves good exchanges as fine-tune pairs to a JSONL file.
 
-**Note:** when semantic retrieval is enabled and a corpus directory is provided, "Load model" will embed all corpus passages before returning. On GPU this takes a few seconds for a typical corpus; the status line reports the passage count when done.
+How a loaded agent relates to its `agents.json` entry:
+
+- **Generation.** Each reply starts from the agent's `gen_config`. The sidebar overrides
+  temperature, top-k, top-p, max new tokens and adaptive temperature; everything else, such as
+  `repetition_penalty`, keeps the agent's value. The loop guard checkbox turns the guard on or off,
+  with the agent's loop settings when it has them (the defaults otherwise: 3 repeats, 4-token
+  blocks). Auto-route uses the default agent's `gen_config`. A manually loaded checkpoint starts
+  from `GenerationConfig()` defaults.
+- **Retrieval.** **Lexical (Jaccard)** uses the agent's retrieval as configured. Model, MiniLM or
+  MPNet replace a lexical corpus with a semantic index over the same files (`corpus_dirs` filtered
+  by `corpus_include`). An agent with `"backend": "fts5"` keeps BM25 whichever you choose; the
+  status line says so.
+
+Semantic indexes are cached in the corpus directory (`.semantic_index/`, or one directory per
+external encoder; an agent's filtered file set gets its own, suffixed with a hash), keyed by the
+files, the checkpoint and the LoRA adapter. Only the first load embeds the corpus.
 
 ---
 
-## 8 — Terminal chat CLI
+## 7. Terminal chat
 
 ```bash
-# Ungrounded chat
-python -m grimoire_ai.cli.chat \
-    --checkpoint checkpoints/finetune/step_0000500.pt \
-    --vocab      data/tokenizer/bpe.json
+# Without retrieval
+grimoire-chat --checkpoint checkpoints/saga/step_0000300.pt
 
-# Semantic retrieval with routing
-python -m grimoire_ai.cli.chat \
-    --checkpoint          checkpoints/finetune/step_0000500.pt \
-    --vocab               data/tokenizer/bpe.json \
-    --corpus-dir          data/corpus/saga/ \
-    --semantic \
-    --retrieval-threshold 0.0
+# Lexical retrieval from a directory, with a routing threshold
+grimoire-chat --checkpoint checkpoints/saga/step_0000300.pt \
+    --corpus-dir data/corpus/saga/ --encoder lexical --retrieval-threshold 0.1
 ```
 
-All flags:
+`grimoire-chat` is `python -m grimoire_ai.cli.chat`. It doesn't read `agents.json`: its settings
+come from its flags only.
 
 | Flag | Default | Description |
 |---|---|---|
-| `--checkpoint` | required | Path to `.pt` checkpoint |
-| `--vocab` | required | Path to `bpe.json` tokenizer |
-| `--corpus-dir` | — | Directory of `.txt` files to load as corpus |
-| `--semantic` | off | Use model embeddings for cosine retrieval instead of Jaccard |
-| `--retrieval-threshold` | — (always inject) | Minimum score to inject context; queries below this score go to pure-chat |
-| `--top-k-corpus` | `3` | Number of corpus passages to retrieve per query |
-| `--max-turns` | `20` | Maximum conversation turns before oldest are dropped |
-| `--temperature` | `0.8` | Sampling temperature |
-| `--top-k` | `50` | Top-k sampling |
-| `--top-p` | `0.9` | Nucleus sampling threshold |
-| `--max-new-tokens` | `256` | Maximum tokens to generate per response |
+| `--checkpoint` | required | Checkpoint (`.pt`) |
+| `--vocab` | `data/tokenizer/bpe.json` | Tokenizer |
+| `--corpus-dir` | none | Directory whose `.txt` files are the corpus (all of them; there is no filter) |
+| `--encoder` | `model` | `model` (the checkpoint's embeddings), `minilm`, `mpnet` (`encoder` extra) or `lexical` |
+| `--retrieval-threshold` | none (always inject) | Minimum top score for context to be injected |
+| `--top-k-corpus` | 3 | Passages retrieved per query |
+| `--max-turns` | 20 | Turns kept in the history |
+| `--temperature` / `--top-k` / `--top-p` | 0.8 / 50 / 0.9 | Sampling |
+| `--max-new-tokens` | 256 | Reply length limit |
+| `--loop-guard` | off | Ban repetition loops (3 repeats) |
+| `--loop-guard-max-period` / `--loop-guard-template-match-ratio` | 4 / 1.0 | Loop guard settings, as in [§5](#5-generation-settings) |
+| `--math-tool` | off | Math tool |
+| `--stat-block-constraint` | off | Stat-block constraint |
 
-Commands during a session:
+There is no repetition-penalty flag. The corpus is indexed or embedded at every start, so point
+`--corpus-dir` at a small directory: the seed corpus is fine; a directory of hundreds of MiB is
+not.
 
-| Command | Effect |
-|---|---|
-| `/quit` | Exit |
-| `/clear` | Reset conversation history |
-| `/history` | Print all turns so far |
+In the chat: `/clear` resets the history, `/history` prints it, `/quit` exits.
 
 ---
 
-## 9 — Checkpoint compatibility
+## 8. Docker
 
-Any checkpoint produced by `train.py` or `finetune.py` is directly loadable. The checkpoint stores the full model configuration, so you never need to specify architecture parameters separately.
+One CPU image runs both apps:
 
-```python
-# Works with both pre-trained and fine-tuned checkpoints.
-engine = InferenceEngine(
-    checkpoint_path="checkpoints/pretrain/step_0010000.pt",
-    tokenizer_path="data/tokenizer/bpe.json",
-)
+```bash
+docker compose up --build
+# training/eval: http://localhost:7860
+# chat:          http://localhost:7861
 ```
 
-Responses from a **pre-trained** (not yet fine-tuned) checkpoint will be text continuations rather than answers. Fine-tune first for chat-style responses.
+`docker-compose.yml` mounts `data/`, `checkpoints/` and `agents.json` from the host, so they
+persist across rebuilds; paths in `agents.json` must point inside those mounts. `docker compose
+up chat` starts only the chat app. For CUDA, see the comments at the top of the `Dockerfile`.
+Docker on macOS can't use the GPU.
 
-The semantic embedding index is built at runtime from the current corpus files — it is not stored inside the checkpoint and does not need to be rebuilt when you update the checkpoint.
+To run the model in llama.cpp instead, export it to GGUF with
+`scripts/export/export_gguf.py` (GQA checkpoints only; commands on the [home page](index.md)).
 
 ---
 
-## 10 — Troubleshooting
+## 9. Troubleshooting
 
-**`FileNotFoundError: checkpoint not found`**
-Check the path. Checkpoints are only written at `save_every` step intervals — make sure training ran long enough.
+**`FileNotFoundError: Checkpoint not found: …`**
+Check the path; in `agents.json` it is relative to the file's directory. Every training run
+saves its final step, so the last `step_*.pt` in the output directory is the finished model.
 
-**Responses are repetitive or cut off early**
-Raise `max_new_tokens`, lower `repetition_penalty` (closer to 1.0), or increase `temperature`. If the model was only pre-trained and not fine-tuned, responses will drift — fine-tune first.
+**Garbled output**
+The tokenizer doesn't match the checkpoint. Use the `bpe.json` the model was trained with.
 
-**Model continues the question instead of answering**
-The checkpoint was not fine-tuned. Run `finetune_saga.py` (or your own fine-tuning script) to teach the model to respond after `<AST>`.
+**The model continues the question instead of answering**
+The checkpoint was pre-trained but not fine-tuned. Fine-tune it
+([setup-training.md §5](setup-training.md#5-fine-tune)).
 
-**Corpus context not appearing / retrieval always goes to pure-chat**
-Check `engine.retrieval_threshold`. If it is set higher than the scores your retriever produces, every query will route to pure-chat. Lower the threshold or set it to `None` to always inject context. At early training steps, embedding quality is low — semantic scores will be broadly similar across passages; reducing the threshold helps.
+**Replies repeat themselves**
+Raise `repetition_penalty` (1.2–1.3) and enable the loop guard (`loop_guard_max_repeats=3`;
+`loop_guard_max_period=16` and `loop_guard_template_match_ratio=0.6` for repeated sentences), as
+Saga's `gen_config` does. A lower temperature also helps.
 
-**"Load model" hangs when semantic retrieval is enabled**
-The model is embedding all corpus passages — this is the one-time index build. A large corpus (hundreds of thousands of passages) can take minutes on CPU. On GPU, expect a few seconds to a minute for a corpus of a similar order of magnitude to Saga's current corpus (see [expansion_PLAN.md](history/expansion_PLAN.md) for its current token count — it grows over time, so no fixed number is given here). The status line updates when done.
+**Replies are cut off**
+Raise `max_new_tokens`.
+
+**Retrieved context never appears**
+Check that a corpus is attached (`engine.corpus`) and compare `engine.retrieval_threshold` with
+the scores your retriever returns: above them, every query goes without context. Set it lower,
+or to `None` to always inject. With a CRAG filter, passages scoring below the lower threshold are
+dropped too.
+
+**Loading takes long with semantic retrieval**
+The corpus is being embedded. That takes minutes on CPU for a large corpus; the chat app caches
+the result for the next load.
+
+**Out of memory building an index**
+A lexical index of a large directory is held entirely in RAM. Filter files with
+`corpus_include`, or use the `fts5` backend, which stays on disk.
 
 **CUDA out of memory**
-The default ~25 M parameter model (~100 MB fp32) fits comfortably in 4 GB VRAM. If you hit OOM, force CPU: `InferenceEngine(..., device="cpu")`.
+A 25M-parameter model is about 100 MB in fp32 and fits easily in 4 GB of VRAM. If something
+else holds the GPU, pass `device="cpu"`.
 
 **Slow generation on CPU**
-Expected — each token requires a full forward pass. The KV-cache reduces this from O(n²) to O(1) per step, but CPU throughput is limited. A CUDA GPU gives roughly 10–30× speedup.
+Expected. The KV cache means each new token needs one token's forward pass, not one over the
+whole sequence, but a CPU is still far slower than a GPU. On CPU, `quantize=True` (the
+**int8 quantization** checkbox in the chat app) speeds it up.

@@ -158,6 +158,11 @@ class MultiAgentEngine:
         self._active_key: Optional[str] = None
         self.last_route: tuple[str, float] = ("", 0.0)
 
+    @property
+    def gen_config(self) -> "GenerationConfig":
+        """The shared engine's default generation config (the default agent's)."""
+        return self._engine.gen_config
+
     def route(self, query: str) -> tuple[str, float]:
         """Score *query* and return ``(agent_key, score)``."""
         return self._router.route(query)

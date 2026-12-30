@@ -7,6 +7,7 @@ import gradio as gr
 
 from grimoire_ai.ui.shared import (
     _index_is_fresh,
+    corpus_files_key,
     _scan_files,
     _semantic_index_dir,
     _semantic_index_dir_external,
@@ -39,11 +40,13 @@ def _preview_agent_config(display_name: str) -> tuple:
 
     Returns updates for:
       chat_routing_threshold, chat_temp, chat_top_k, chat_top_p,
-      chat_tokens, chat_corpus_dir, chat_lora, chat_ckpt, chat_adaptive_temp
+      chat_tokens, chat_corpus_dir, chat_lora, chat_ckpt, chat_adaptive_temp,
+      chat_loop_guard
     """
     _no_change = (
         gr.update(), gr.update(), gr.update(), gr.update(),
         gr.update(), gr.update(), gr.update(), gr.update(),
+        gr.update(),
     )
 
     is_auto_route = display_name == "Auto-route"
@@ -74,6 +77,7 @@ def _preview_agent_config(display_name: str) -> tuple:
         gr.update(value=cfg.lora_path or ""),                      # chat_lora
         gr.update(value=cfg.checkpoint),                           # chat_ckpt
         _from_gc("adaptive_temperature"),                           # chat_adaptive_temp
+        gr.update(value=gc.get("loop_guard_max_repeats", 0) > 0),   # chat_loop_guard
     )
 
 
@@ -128,6 +132,7 @@ def _load_or_build_external_index(
     documents: list[tuple[str, str]],
     encoder_model_id: str,
     embed_fn,
+    index_key: str = "",
 ):
     """Return a ``SemanticRetriever`` over *documents* using an external encoder.
 
@@ -138,7 +143,7 @@ def _load_or_build_external_index(
     """
     from grimoire_ai.llm.inference.semantic import SemanticRetriever
 
-    index_dir = _semantic_index_dir_external(corpus_dirs, encoder_model_id)
+    index_dir = _semantic_index_dir_external(corpus_dirs, encoder_model_id, index_key)
     if index_dir and _index_is_fresh(index_dir, corpus_dirs, ""):
         try:
             retriever = SemanticRetriever.from_index(index_dir, embed_fn=embed_fn)
@@ -167,6 +172,7 @@ def _load_or_build_model_index(
     documents: list[tuple[str, str]],
     checkpoint: str,
     lora_path: str,
+    index_key: str = "",
 ):
     """Ground *engine* in *documents* using the model's own decoder embeddings.
 
@@ -177,7 +183,7 @@ def _load_or_build_model_index(
     """
     from grimoire_ai.llm.inference.semantic import SemanticRetriever
 
-    index_dir = _semantic_index_dir(corpus_dirs)
+    index_dir = _semantic_index_dir(corpus_dirs, index_key)
     if index_dir and _index_is_fresh(index_dir, corpus_dirs, checkpoint, lora_path):
         try:
             retriever = SemanticRetriever.from_index(index_dir, embed_fn=engine.embed)
@@ -268,21 +274,29 @@ def load_agent(
     use_lexical  = encoder == "Lexical (Jaccard)"
     use_external = encoder in EXTERNAL_ENCODERS
 
-    # build_engine always loads the lexical corpus from corpus_dirs.
-    # For semantic / external we replace it afterwards.
+    # build_engine loads the agent's corpus with its configured backend
+    # (lexical or fts5). A semantic encoder replaces a lexical corpus below;
+    # an fts5 corpus is kept, since the agent asked for that backend.
     engine = registry.build_engine(cfg.key, quantize=quantize)
     engine.retrieval_threshold = retrieval_threshold
     error = _attach_optional_components(engine, **addons)
     if error:
         return None, None, error, cfg.checkpoint, cfg.vocab
 
-    if not use_lexical and engine.corpus is not None:
-        # Resolve via the registry so paths are correct regardless of cwd.
+    backend_note = ""
+    if not use_lexical and engine.corpus is not None and cfg.retrieval_backend == "fts5":
+        backend_note = " Retrieval: fts5 from agents.json; the embedding backend is not used."
+    elif not use_lexical and engine.corpus is not None:
+        # The agent's own file set: corpus_dirs filtered by corpus_include,
+        # resolved via the registry so paths are correct regardless of cwd.
         resolved_dirs = [str(registry._resolve(d)) for d in cfg.corpus_dirs or []]
-        documents: list[tuple[str, str]] = []
-        for resolved_dir in resolved_dirs:
-            for txt_file in sorted(Path(resolved_dir).glob("*.txt")):
-                documents.append((txt_file.read_text(encoding="utf-8"), txt_file.stem))
+        corpus_files = registry.corpus_files(cfg.key)
+        documents: list[tuple[str, str]] = [
+            (f.read_text(encoding="utf-8", errors="replace"), f.stem) for f in corpus_files
+        ]
+        # Only a filtered set needs its own index directory; an unfiltered one
+        # keeps the directory a manual load of the same corpus uses.
+        index_key = corpus_files_key(corpus_files) if cfg.corpus_include else ""
 
         if documents:
             if use_external:
@@ -292,17 +306,21 @@ def load_agent(
                     return None, None, str(exc), cfg.checkpoint, cfg.vocab
                 engine.corpus = _load_or_build_external_index(
                     resolved_dirs, documents, EXTERNAL_ENCODERS[encoder], embed_fn,
+                    index_key=index_key,
                 )
             else:
                 resolved_ckpt = str(registry._resolve(cfg.checkpoint))
                 resolved_lora = str(registry._resolve(cfg.lora_path)) if cfg.lora_path else ""
-                _load_or_build_model_index(engine, resolved_dirs, documents, resolved_ckpt, resolved_lora)
+                _load_or_build_model_index(
+                    engine, resolved_dirs, documents, resolved_ckpt, resolved_lora,
+                    index_key=index_key,
+                )
 
     state = ConversationState()
     return (
         engine,
         state,
-        f"Agent '{cfg.display_name}' loaded ({encoder}).  {cfg.description}",
+        f"Agent '{cfg.display_name}' loaded ({encoder}).{backend_note}  {cfg.description}",
         cfg.checkpoint,
         cfg.vocab,
     )
