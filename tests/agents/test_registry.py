@@ -363,9 +363,87 @@ def test_router_uses_the_agents_backend(tmp_path):
 
 @pytest.mark.parametrize("bad, match", [
     ({"backend": "bm25"}, "retrieval.backend"),
-    ({"backend": "fts5", "tiers": []}, "unknown retrieval setting"),
+    ({"backend": "fts5", "rank": "bm25"}, "unknown retrieval setting"),
+    ({"backend": "fts5", "tiers": []}, "non-empty list"),
+    ({"backend": "lexical", "tiers": [{"name": "rules", "include": ["*"]}]}, "needs \"backend\": \"fts5\""),
+    ({"backend": "fts5", "tiers": [{"name": "rules", "include": ["*"], "fallback_below": 3}]}, "always searched"),
+    ({"backend": "fts5", "tiers": [{"name": "rules", "include": ["*"]}, {"name": "forum", "include": ["*"]}]},
+     "numeric 'fallback_below'"),
+    ({"backend": "fts5", "tiers": [{"name": "rules", "include": ["*"]},
+                                   {"name": "rules", "include": ["*"], "fallback_below": 1}]}, "used twice"),
+    ({"backend": "fts5", "tiers": [{"name": "rules", "include": []}]}, "'include' must be"),
+    ({"backend": "fts5", "tiers": [{"name": "rules", "include": ["*"], "weight": 2}]}, "unknown setting"),
     ("fts5", "retrieval must be an object"),
 ])
 def test_retrieval_block_is_validated(tmp_path, bad, match):
     with pytest.raises(ValueError, match=match):
         _backend_registry(tmp_path, bad)
+
+
+# ---------------------------------------------------------------------------
+# retrieval.tiers
+# ---------------------------------------------------------------------------
+
+def _tiered_registry(tmp_path, tiers, include=None) -> AgentRegistry:
+    reg = _corpus_registry(tmp_path, include=include)
+    data = json.loads(reg._path.read_text(encoding="utf-8"))
+    data["saga"]["retrieval"] = {"backend": "fts5", "tiers": tiers}
+    return AgentRegistry(_write_registry(tmp_path, data))
+
+
+_TIERS = [
+    {"name": "rules", "include": ["srd_*.txt"]},
+    {"name": "books", "include": ["gutenberg_*.txt"], "fallback_below": 1000.0},
+]
+
+
+def test_tiers_are_parsed_in_order(tmp_path):
+    tiers = _tiered_registry(tmp_path, _TIERS).get("saga").retrieval_tiers
+    assert [(t.name, t.fallback_below) for t in tiers] == [("rules", None), ("books", 1000.0)]
+
+
+def test_files_in_no_tier_are_not_indexed(tmp_path):
+    reg = _tiered_registry(tmp_path, _TIERS[:1])
+    names = sorted(p.name.lower() for p in reg.corpus_files("saga"))
+    assert names and all(n.startswith("srd_") for n in names)
+
+
+def test_file_goes_to_the_first_matching_tier(tmp_path):
+    reg = _tiered_registry(tmp_path, [
+        {"name": "rules", "include": ["srd_*.txt"]},
+        {"name": "all", "include": ["*.txt"], "fallback_below": 5.0},
+    ])
+    files, tiers = reg._tiered_files(reg.get("saga"))
+    by_name = {f.name.lower(): t for f, t in zip(files, tiers)}
+    assert all(t == "rules" for n, t in by_name.items() if n.startswith("srd_"))
+    assert any(t == "all" for t in by_name.values())
+
+
+def test_tiers_apply_after_corpus_include(tmp_path):
+    reg = _tiered_registry(tmp_path, [{"name": "all", "include": ["*.txt"]}], include=["srd_*.txt"])
+    assert all(p.name.lower().startswith("srd_") for p in reg.corpus_files("saga"))
+
+
+def test_tiered_fts_corpus_falls_back_and_has_its_own_cache(tmp_path):
+    from grimoire_ai.corpus.fts import FtsCorpus
+
+    reg = _corpus_registry(tmp_path)  # the same three files, without tiers
+    data = json.loads(reg._path.read_text(encoding="utf-8"))
+    data["saga"]["retrieval"] = {"backend": "fts5"}
+    untiered = AgentRegistry(_write_registry(tmp_path, data))
+    plain = untiered._agent_corpus(untiered.get("saga"))
+    plain.close()
+
+    reg = _tiered_registry(tmp_path, _TIERS)
+    corpus = reg._agent_corpus(reg.get("saga"))
+    try:
+        assert isinstance(corpus, FtsCorpus)
+        assert [t.name for t in corpus.tiers] == ["rules", "books"]
+        assert corpus.path != plain.path
+        # fallback_below is far above any real score, so the books tier is always searched
+        # and its results come first.
+        results = corpus.query("dragon grappled", top_k=10)
+        assert results and results[0].source.lower().startswith("gutenberg")
+        assert {r.source.lower()[:4] for r in results} == {"gute", "srd_"}
+    finally:
+        corpus.close()

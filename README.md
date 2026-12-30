@@ -38,13 +38,13 @@ Requires Python 3.10 or newer. For CUDA and Apple Silicon setup, see
 ```bash
 pip install -e ".[ui]"
 
-# 1. Build the minimal Saga seed corpus (the D&D 5e SRD plus maths references, ~30 s)
+# 1. Build the minimal Saga seed corpus (the D&D 5e SRD plus math references)
 python scripts/corpus/build_saga_corpus.py
 
-# 2. Train a BPE tokenizer and tokenise the corpus (trains data/tokenizer/bpe.json if missing)
+# 2. Train a BPE tokenizer and tokenize the corpus (trains data/tokenizer/bpe.json if missing)
 grimoire-preprocess --input data/corpus/saga/
 
-# 3. Pre-train (writes checkpoints/step_*.pt; pass --config for a size preset and step count)
+# 3. Pre-train (writes checkpoints/step_*.pt; --config sets model size, steps and more)
 grimoire-train
 
 # 4. Fine-tune on the seed Q&A set
@@ -66,7 +66,7 @@ full corpus (scrapers, dedup, source weighting) and the production fine-tune dat
 ```mermaid
 flowchart TD
     A([User message]) --> B[ConversationState\nrolling turn history]
-    B --> C[Retriever\nlexical Jaccard or\nmodel embeddings]
+    B --> C[Retriever\nlexical Jaccard, BM25\nor embeddings]
     C --> K[CRAG filter\noptional corrective retry]
     K --> R{Router\ntop score ≥ threshold?}
     R -->|yes: inject passage| E
@@ -93,7 +93,7 @@ turns go first, then the context is trimmed; the current query is always kept.
 | Tokenizer | Byte-level BPE, vocab 16,384; `extend()` grows the vocabulary without changing existing ids |
 | Model | Decoder-only transformer: RMSNorm, RoPE, SwiGLU, GQA (MLA optional), tied output head; presets 25M / 85M / 250M; optional multi-token prediction and RETRO-style cross-attention |
 | Training | AdamW with warmup and cosine decay, AMP, SDPA, `torch.compile`, gradient checkpointing, SWA, source- or difficulty-weighted sampling; response-only fine-tuning; LoRA adapters |
-| Retrieval | Lexical n-gram index, semantic retriever with a persistent index, cross-encoder reranker, CRAG, retrieval router, multi-agent routing |
+| Retrieval | Lexical n-gram index, disk-backed BM25 (SQLite FTS5) with fallback tiers, semantic retriever with a persistent index, cross-encoder reranker, CRAG, retrieval router, multi-agent routing |
 | Inference | KV cache, adaptive temperature, repetition-loop guard, stat-block constraint, math tool, int8 quantization, experimental scoped kNN-LM |
 | Data | Scrapers (Open5e, 5etools, Gutenberg, Stack Exchange RPG, Fandom wikis, Wikipedia and more), MinHash dedup, quality filter, EntiGraph synthesis, fine-tune data builders and dehedging |
 | Evaluation | Perplexity, retrieval hit rate, keyword and token-F1 quiz; pinned baseline suite with paired statistics |
@@ -105,14 +105,22 @@ Every component, the presets and the training details: [architecture](https://ba
 ### Terminal chat
 
 ```bash
-# As the Saga agent would retrieve (lexical), from a corpus directory
-grimoire-chat --checkpoint checkpoints/saga/step_0000300.pt \
-    --corpus-dir data/corpus/saga/ --encoder lexical
+# Without retrieval, as the Saga agent runs today
+grimoire-chat --checkpoint checkpoints/saga/step_0000300.pt
 
-# With the model's own embeddings (the default encoder) and a routing threshold
+# Lexical retrieval from the seed corpus, with a routing threshold
+grimoire-chat --checkpoint checkpoints/saga/step_0000300.pt \
+    --corpus-dir data/corpus/saga/ --encoder lexical --retrieval-threshold 0.1
+
+# The model's own embeddings (the default encoder)
 grimoire-chat --checkpoint checkpoints/saga/step_0000300.pt \
     --corpus-dir data/corpus/saga/ --retrieval-threshold 0.0
 ```
+
+`grimoire-chat` indexes every `.txt` file in `--corpus-dir` at each start and doesn't read
+`agents.json`. That is fine for the seed corpus. A full scraped corpus (hundreds of MiB) needs an
+agent with `corpus_include` or the `fts5` backend instead; see the
+[inference setup guide](https://baslinders.github.io/grimoire/setup-inference/).
 
 `--vocab` defaults to `data/tokenizer/bpe.json`. Other flags: `--math-tool`, `--loop-guard`,
 `--stat-block-constraint`, `--temperature`, `--top-k`, `--top-p`. In the chat: `/clear`,
@@ -155,7 +163,7 @@ Both need the `ui` extra.
 | Command | Does |
 |---|---|
 | `grimoire-preprocess` | Train or extend the tokenizer, tokenize a corpus, quality filter, source weights (`--weight-pattern`) |
-| `grimoire-train` / `grimoire-finetune` | Pre-train / fine-tune (`--resume` resizes a checkpoint for a grown vocabulary) |
+| `grimoire-train` / `grimoire-finetune` | Pre-train / fine-tune (`grimoire-train --resume` grows a checkpoint's embedding for an extended vocabulary) |
 | `python -m grimoire_ai.corpus.ingest --source <url, file or dir> --output data/raw/` | Ingest web pages, PDF, DOCX, Markdown (PDF, DOCX and HTML parsing need the `scraper` extra) |
 | `python scripts/eval/baseline.py run --agent saga` | Pinned eval suite; `compare` for a paired delta table |
 | `python scripts/eval/evaluate.py` | Single eval runs (perplexity, retrieval, quiz) |

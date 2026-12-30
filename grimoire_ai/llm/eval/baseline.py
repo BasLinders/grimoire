@@ -372,11 +372,21 @@ def load_baseline(path: str | Path) -> dict:
 
 
 def agent_fields(cfg: "AgentConfig") -> dict:
-    """The agent settings a baseline records: everything but the checkpoint and the labels."""
-    return {
+    """The agent settings a baseline records: everything but the checkpoint and the labels.
+
+    Retrieval tiers are recorded as plain JSON objects (``include`` as a list),
+    so a recorded agent compares equal to the same agent loaded again.
+    """
+    fields = {
         f.name: getattr(cfg, f.name) for f in dataclasses.fields(cfg)
         if f.name not in ("checkpoint", "display_name", "description")
     }
+    if "retrieval_tiers" in fields:
+        fields["retrieval_tiers"] = [
+            {"name": t.name, "include": list(t.include), "fallback_below": t.fallback_below}
+            for t in fields["retrieval_tiers"]
+        ]
+    return fields
 
 
 def default_reference(
@@ -716,7 +726,7 @@ def compare(
             candidate.get("corpus") == reference.get("corpus")
             and all(
                 candidate.get("agent", {}).get(k) == reference.get("agent", {}).get(k)
-                for k in ("corpus_dirs", "corpus_include", "retrieval_backend", "crag",
+                for k in ("corpus_dirs", "corpus_include", "retrieval_backend", "retrieval_tiers", "crag",
                           "crag_lower_threshold", "crag_upper_threshold")
             )
         )

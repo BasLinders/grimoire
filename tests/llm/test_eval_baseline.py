@@ -317,6 +317,27 @@ def test_agent_fields_skip_checkpoint_and_labels():
                                          checkpoint="c.pt", vocab="v.json"))
     assert "checkpoint" not in fields and "display_name" not in fields
     assert fields["retrieval_backend"] == "lexical"
+    assert fields["retrieval_tiers"] == []
+
+
+def test_agent_fields_record_tiers_as_json(tmp_path):
+    from grimoire_ai.agents.registry import AgentConfig, RetrievalTier
+
+    cfg = AgentConfig(key="saga", display_name="Saga", description="d", checkpoint="c.pt", vocab="v.json",
+                      retrieval_backend="fts5",
+                      retrieval_tiers=[RetrievalTier("rules", ("srd_*.txt",)),
+                                       RetrievalTier("forum", ("rpg_se_*.txt",), 8.0)])
+    fields = bl.agent_fields(cfg)
+    assert fields["retrieval_tiers"] == [
+        {"name": "rules", "include": ["srd_*.txt"], "fallback_below": None},
+        {"name": "forum", "include": ["rpg_se_*.txt"], "fallback_below": 8.0},
+    ]
+    # Written and read back, it is the same agent (what default_reference compares).
+    doc = _ref_doc(**fields)
+    bl.write_baseline(tmp_path / "t.json", doc)
+    assert bl.load_baseline(tmp_path / "t.json")["agent"]["retrieval_tiers"] == fields["retrieval_tiers"]
+    assert bl.default_reference([tmp_path / "t.json"], _ref_doc(quiz="quiz"), {"key": "saga", **fields}) == [
+        tmp_path / "t.json"]
 
 
 def test_corpus_manifest_changes_with_content(tmp_path):

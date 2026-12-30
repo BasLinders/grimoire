@@ -186,6 +186,39 @@ separate answerable from unanswerable questions: what C3c and C7 fit their thres
 the whole heading path (`# Stone Giant`, `## Traits`), so it names its subject; the heading
 column keeps the nearest heading. Index version 2. Dev set hit@1/3/5 now 78.4%/93.3%/98.4%.
 
+**C3b as built.** `retrieval.tiers` in `agents.json` (with `fts5` only): a list of
+`{"name", "include", "fallback_below"}`, validated when the registry loads. The first tier takes
+no `fallback_below`; every later tier needs one; names are unique; unknown keys are refused. A
+file belongs to the first tier whose patterns match its name, after `corpus_include`; files in no
+tier aren't indexed, and `corpus_files()` (and so the baseline's corpus manifest) lists only the
+tiered files. One database holds every tier. The tier assignment is stored in it, so a changed
+assignment rebuilds it, and it is part of the cache file's name, so two agents with the same
+files in different tiers keep separate databases. Databases from C3a carry no assignment and
+stay valid for agents without tiers. Baselines record the tiers, and `compare` counts them in its
+same-retrieval check.
+
+One change from §4.3: there, a fallback tier's results "come after the earlier tiers' results".
+That doesn't work, because the engine keeps only the first `top_k` passages. The earlier tiers
+always return `top_k` passages when anything matches, so a fallback placed after them would
+never reach the prompt. As built, the passages of the last tier searched come first, then those
+of the tier before it, each best first, cut at `top_k`. A fallback tier is searched only when
+the best score so far is below its `fallback_below`, so every passage it goes ahead of scored
+below that threshold. When the first tier answers, nothing changes.
+
+Not built: deduplicating identical passages. The stub question can be measured without it:
+`evals/agents/saga-fts5-no-stubs.json` is `saga-fts5.json` with the four 5etools bestiary files
+left out of the rules tier, and `scripts/eval/eval_retrieval_dev.py --registry PATH` scores an
+agent's retrieval as configured:
+
+```bash
+python scripts/eval/eval_retrieval_dev.py --registry evals/agents/saga-fts5.json \
+    --out evals/retrieval/open5e_dev-fts5.json
+python scripts/eval/eval_retrieval_dev.py --registry evals/agents/saga-fts5-no-stubs.json \
+    --out evals/retrieval/open5e_dev-fts5-no-stubs.json
+```
+
+If hit@1 rises with hit@5 unchanged, the stubs leave the rules tier in C3c.
+
 ## 8. Decisions (accepted)
 
 1. **SQLite FTS5 instead of an in-memory BM25** (`rank_bm25` or our own). On disk, flat memory,

@@ -204,3 +204,104 @@ def test_continuation_under_a_sub_heading_gets_the_whole_path():
     text = "# Dragon\n\n## Lair\n\n" + "\n\n".join(f"Paragraph {i}. " + "word " * 60 for i in range(4))
     chunks = list(chunk_text(text, max_chars=400))
     assert all(body.startswith("# Dragon\n## Lair") for _, body in chunks[1:])
+
+
+# ---------------------------------------------------------------------------
+# Tiers
+# ---------------------------------------------------------------------------
+
+FORUM = """# Grappling a goblin
+
+Q: Can a goblin escape a grapple with Nimble Escape? A: No, Disengage doesn't end a grapple.
+"""
+
+
+@pytest.fixture
+def tier_files(tmp_path):
+    files = []
+    for name, text in {"monsters_goblin.txt": GOBLIN, "srd_combat.txt": SRD, "rpg_se_1.txt": FORUM}.items():
+        f = tmp_path / name
+        f.write_text(text, encoding="utf-8")
+        files.append(f)
+    return files, ["rules", "rules", "forum"]
+
+
+def _tiered(tmp_path, tier_files, fallback_below):
+    files, file_tiers = tier_files
+    tiers = [fts.Tier("rules"), fts.Tier("forum", fallback_below)]
+    return FtsCorpus.from_files(files, tmp_path / "tiers.sqlite", file_tiers=file_tiers, tiers=tiers)
+
+
+def test_fallback_tier_not_searched_when_first_tier_scores_high_enough(tmp_path, tier_files):
+    c = _tiered(tmp_path, tier_files, fallback_below=-1e9)
+    try:
+        results = c.query("goblin grapple", top_k=5)
+        assert results and all(r.source != "rpg_se_1" for r in results)
+    finally:
+        c.close()
+
+
+def test_fallback_tier_results_come_first_when_searched(tmp_path, tier_files):
+    c = _tiered(tmp_path, tier_files, fallback_below=1e9)
+    try:
+        results = c.query("goblin grapple", top_k=5)
+        assert results[0].source == "rpg_se_1"
+        assert {r.source for r in results[1:]} == {"monsters_goblin", "srd_combat"}
+        assert len(c.query("goblin grapple", top_k=1)) == 1
+    finally:
+        c.close()
+
+
+def test_fallback_tier_searched_when_first_tier_finds_nothing(tmp_path, tier_files):
+    c = _tiered(tmp_path, tier_files, fallback_below=-1e9)
+    try:
+        only_forum = c.query("doesn't end", top_k=5)
+        assert [r.source for r in only_forum] == ["rpg_se_1"]
+    finally:
+        c.close()
+
+
+def test_query_one_tier(tmp_path, tier_files):
+    c = _tiered(tmp_path, tier_files, fallback_below=-1e9)
+    try:
+        assert {r.source for r in c.query("goblin grapple", top_k=5, tier="forum")} == {"rpg_se_1"}
+    finally:
+        c.close()
+
+
+def test_changed_tier_assignment_rebuilds(tmp_path, tier_files):
+    files, file_tiers = tier_files
+    db = tmp_path / "tiers.sqlite"
+    _tiered(tmp_path, tier_files, fallback_below=5.0).close()
+    assert FtsCorpus.is_fresh(files, db, file_tiers=file_tiers)
+    assert not FtsCorpus.is_fresh(files, db, file_tiers=["rules", "forum", "forum"])
+    assert not FtsCorpus.is_fresh(files, db)
+
+
+def test_database_from_before_tiers_is_fresh_without_tiers(tmp_path):
+    f = tmp_path / "a.txt"
+    f.write_text("# Goblin\nSmall humanoid.", encoding="utf-8")
+    db = tmp_path / "fts.sqlite"
+    FtsCorpus.build([f], db)
+    con = sqlite3.connect(db)
+    con.execute("DELETE FROM meta WHERE key = 'tiers'")
+    con.commit()
+    con.close()
+    os.utime(db, (db.stat().st_mtime + 10,) * 2)
+    assert FtsCorpus.is_fresh([f], db)
+
+
+@pytest.mark.parametrize("tiers, match", [
+    ([fts.Tier("rules", 3.0)], "always searched"),
+    ([fts.Tier("rules"), fts.Tier("forum")], "needs a fallback_below"),
+    ([fts.Tier("rules"), fts.Tier("rules", 1.0)], "unique"),
+])
+def test_invalid_tiers_are_refused(corpus, tiers, match):
+    with pytest.raises(ValueError, match=match):
+        FtsCorpus(corpus.path, tiers=tiers)
+
+
+def test_files_in_undeclared_tier_are_refused(tmp_path, tier_files):
+    files, file_tiers = tier_files
+    with pytest.raises(ValueError, match="undeclared"):
+        FtsCorpus.from_files(files, tmp_path / "x.sqlite", file_tiers=file_tiers, tiers=[fts.Tier("rules")])
