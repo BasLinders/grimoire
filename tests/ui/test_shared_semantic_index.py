@@ -102,3 +102,29 @@ def test_external_index_freshness_round_trip(tmp_path):
 
     doc_path.write_text("The fireball ignites everything nearby.", encoding="utf-8")
     assert not _index_is_fresh(index_dir, [str(corpus_dir)], "")
+
+
+# ---------------------------------------------------------------------------
+# index_key: an index over a subset of a corpus's files gets its own directory
+# ---------------------------------------------------------------------------
+
+def test_index_key_gives_subset_its_own_directory(tmp_path):
+    from grimoire_ai.ui.shared import corpus_files_key
+
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    a, b = corpus_dir / "srd_a.txt", corpus_dir / "book_b.txt"
+    a.write_text("a", encoding="utf-8")
+    b.write_text("b", encoding="utf-8")
+    dirs = [str(corpus_dir)]
+
+    key = corpus_files_key([a])
+    assert key == corpus_files_key([str(a)])
+    assert corpus_files_key([a, b]) == corpus_files_key([b, a])
+    assert key != corpus_files_key([a, b])
+
+    assert _semantic_index_dir(dirs) == corpus_dir / ".semantic_index"
+    assert _semantic_index_dir(dirs, key) == corpus_dir / f".semantic_index-{key}"
+    assert _semantic_index_dir_external(dirs, "all-MiniLM-L6-v2", key) != _semantic_index_dir_external(
+        dirs, "all-MiniLM-L6-v2"
+    )

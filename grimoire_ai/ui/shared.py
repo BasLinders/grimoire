@@ -141,23 +141,49 @@ def _detect_device_profile() -> dict:
 # Evaluate's run_eval_ui.
 # ---------------------------------------------------------------------------
 
-def _semantic_index_dir(corpus_dirs: list[str]) -> Optional[Path]:
-    """Return the .semantic_index directory path for this corpus, or None."""
+def _index_suffix(index_key: str) -> str:
+    """Directory-name suffix for an index over a subset of a corpus's files."""
+    return f"-{index_key}" if index_key else ""
+
+
+def corpus_files_key(files: "list[str | Path]") -> str:
+    """A short, stable key for a set of corpus files.
+
+    An index over only some of a directory's files (an agent's
+    ``corpus_include``) must not share a cache directory with an index over
+    all of them: the freshness check hashes the whole directory, so either
+    index would look fresh to the other.
+    """
+    import hashlib
+
+    joined = "\n".join(sorted(str(Path(f).resolve()) for f in files))
+    return hashlib.sha256(joined.encode("utf-8")).hexdigest()[:12]
+
+
+def _semantic_index_dir(corpus_dirs: list[str], index_key: str = "") -> Optional[Path]:
+    """Return the .semantic_index directory path for this corpus, or None.
+
+    ``index_key`` (see ``corpus_files_key``) gives an index over a subset of
+    the corpus's files its own directory.
+    """
     if not corpus_dirs:
         return None
     first_dir = Path(corpus_dirs[0])
     if not first_dir.is_dir():
         return None
-    return first_dir / ".semantic_index"
+    return first_dir / f".semantic_index{_index_suffix(index_key)}"
 
 
-def _semantic_index_dir_external(corpus_dirs: list[str], encoder_model_id: str) -> Optional[Path]:
+def _semantic_index_dir_external(
+    corpus_dirs: list[str], encoder_model_id: str, index_key: str = "",
+) -> Optional[Path]:
     """Return the persistent index directory for an *external* sentence encoder.
 
     Distinct from ``_semantic_index_dir`` (the model's own decoder-embedding
     index) and keyed by ``encoder_model_id`` — MiniLM and MPNet embeddings
     aren't even the same dimensionality, so they can never share a cache
     directory the way switching between them would otherwise silently imply.
+    ``index_key`` works as in ``_semantic_index_dir``.
     """
     if not corpus_dirs:
         return None
@@ -165,7 +191,7 @@ def _semantic_index_dir_external(corpus_dirs: list[str], encoder_model_id: str) 
     if not first_dir.is_dir():
         return None
     slug = re.sub(r"[^a-z0-9]+", "-", encoder_model_id.lower()).strip("-")
-    return first_dir / f".semantic_index_external_{slug}"
+    return first_dir / f".semantic_index_external_{slug}{_index_suffix(index_key)}"
 
 
 def _index_is_fresh(

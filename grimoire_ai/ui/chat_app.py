@@ -329,7 +329,7 @@ def build_chat_app() -> gr.Blocks:
             chat_routing_threshold,
             chat_temp, chat_top_k, chat_top_p, chat_tokens,
             chat_corpus_dir, chat_lora, chat_ckpt,
-            chat_adaptive_temp,
+            chat_adaptive_temp, chat_loop_guard,
         ]
         agent_dropdown.change(
             fn=_preview_agent_config,

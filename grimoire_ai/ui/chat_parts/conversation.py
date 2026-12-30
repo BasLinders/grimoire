@@ -52,6 +52,48 @@ def _query_gen_hints(query: str, temperature: float, max_new_tokens: int, adapti
     return temperature, max_new_tokens
 
 
+def _turn_gen_config(
+    base,
+    temperature: float,
+    top_k: int,
+    top_p: float,
+    max_new_tokens: int,
+    adaptive_temperature: bool,
+    loop_guard_enabled: bool,
+):
+    """The ``GenerationConfig`` for one chat turn.
+
+    Starts from *base*, the loaded engine's own config (an agent's
+    ``gen_config`` from ``agents.json``, or the defaults for a manually
+    loaded checkpoint), and overrides only what the sidebar controls. Every
+    other field, such as ``repetition_penalty``, keeps the engine's value.
+
+    The loop-guard checkbox turns the guard on or off. On, it keeps the
+    engine's own loop settings when the engine has the guard enabled
+    (Saga's ``max_period`` 16 and ``template_match_ratio`` 0.6, say), and
+    otherwise uses ``RepetitionLoopGuard``'s defaults: 3 repeats, the
+    config's ``max_period`` (4 by default).
+    """
+    from dataclasses import replace
+
+    from grimoire_ai.llm.inference.sampler import GenerationConfig
+
+    base = base if base is not None else GenerationConfig()
+    if loop_guard_enabled:
+        loop_guard_max_repeats = base.loop_guard_max_repeats or 3
+    else:
+        loop_guard_max_repeats = 0
+    return replace(
+        base,
+        max_new_tokens=max_new_tokens,
+        temperature=temperature,
+        top_k=top_k,
+        top_p=top_p,
+        adaptive_temperature=adaptive_temperature,
+        loop_guard_max_repeats=loop_guard_max_repeats,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Chat
 # ---------------------------------------------------------------------------
@@ -81,22 +123,18 @@ def chat(
         messages.append({"role": "assistant", "content": "No model loaded. Use the Load button first."})
         yield messages, conv_state, "", gr.update()
         return
-    from grimoire_ai.llm.inference.sampler import GenerationConfig
     from grimoire_ai.state.conversation import ConversationState
     temperature, max_new_tokens = _query_gen_hints(
         query, temperature, max_new_tokens, adaptive_temperature
     )
-    gen_config = GenerationConfig(
-        max_new_tokens=max_new_tokens,
+    gen_config = _turn_gen_config(
+        getattr(engine_state, "gen_config", None),
         temperature=temperature,
         top_k=top_k,
         top_p=top_p,
+        max_new_tokens=max_new_tokens,
         adaptive_temperature=adaptive_temperature,
-        # RepetitionLoopGuard defaults (max_repeats=3, max_period=4) — see
-        # constrained_decoding.py. 0 disables; the checkbox only offers an
-        # on/off toggle since these two knobs are tightly coupled and the
-        # class's own defaults are already sensible for general chat.
-        loop_guard_max_repeats=3 if loop_guard_enabled else 0,
+        loop_guard_enabled=loop_guard_enabled,
     )
     if conv_state is None:
         conv_state = ConversationState()
