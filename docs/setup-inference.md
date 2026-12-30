@@ -88,7 +88,7 @@ Point `checkpoint` at your own file. Paths are resolved relative to `agents.json
 | `gen_config` | no | Default generation settings: any field of `GenerationConfig` ([§5](#5-generation-settings)) |
 | `corpus_dirs` | no | Directories whose `.txt` files form the retrieval corpus. Without it, the agent answers from its weights alone |
 | `corpus_include` | no | File-name patterns (case-insensitive `fnmatch`); only matching `.txt` files are indexed |
-| `retrieval` | no | `{"backend": "lexical"}` (default) or `{"backend": "fts5"}` ([§4](#4-retrieval)) |
+| `retrieval` | no | `{"backend": "lexical"}` (default) or `{"backend": "fts5"}`, optionally with `tiers` ([§4](#bm25-tiers)) |
 | `crag` | no | Classify each retrieved passage and drop or demote weak ones |
 | `crag_lower_threshold` / `crag_upper_threshold` | no | CRAG's score cut-offs, default 0.3 / 0.7 (meant for lexical scores) |
 | `corrective_retry` | no | Retry retrieval once with a wider pool when no passage clears CRAG's upper threshold. Needs `crag` |
@@ -204,6 +204,34 @@ print(engine.respond("What happens when a creature is grappled?", top_k_corpus=3
 ```
 
 The index is built from stemmed n-grams, but the prompt gets an excerpt of the original text.
+
+### BM25 tiers
+
+With `fts5`, `tiers` splits an agent's files into tiers searched in order. The first is always
+searched; a later one only when the best score so far is below its `fallback_below`:
+
+```json
+"retrieval": {
+    "backend": "fts5",
+    "tiers": [
+        {"name": "rules", "include": ["srd_*.txt", "open5e_*.txt", "5etools_*.txt", "dnd_*.txt",
+                                      "encounter_*.txt", "dice_*.txt"]},
+        {"name": "forum", "include": ["rpg_se_*.txt"], "fallback_below": 8.0}
+    ]
+}
+```
+
+- A file belongs to the first tier whose `include` patterns match its name (case-insensitive,
+  after `corpus_include`). Files in no tier aren't indexed.
+- The first tier takes no `fallback_below`; every later tier needs one. It is a BM25 score, so
+  its value depends on the corpus. The 8.0 above is a placeholder until thresholds are fitted on
+  the dev set (roadmap C3c).
+- A fallback tier is searched because the tiers before it found nothing good, so its passages go
+  ahead of theirs in the prompt.
+- One database holds every tier. A changed tier assignment rebuilds it.
+
+To measure an agent's retrieval as configured, tiers included, use
+`python scripts/eval/eval_retrieval_dev.py --registry agents.json --agent saga`.
 
 ### Retrieval threshold
 

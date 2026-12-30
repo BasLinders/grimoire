@@ -19,14 +19,20 @@ Differences from the lexical (Jaccard) backend:
 - Scores are ``-bm25()``: higher is better, but not bounded to [0, 1]. CRAG's
   and the router's thresholds are backend-specific (§4.4 of the design note).
 - The index lives on disk, so memory use doesn't grow with the corpus.
+
+Tiers (§4.3): every passage carries the name of the tier its file belongs to.
+The first tier is always searched; a later tier only when the best score so
+far is below its ``fallback_below``. See ``FtsCorpus.query``.
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import sqlite3
 import threading
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator, Optional, Sequence
 
@@ -41,6 +47,34 @@ HEADING_WEIGHT = 5.0
 
 #: Bumped whenever the schema or the chunker changes, so old databases rebuild.
 INDEX_VERSION = 2
+
+@dataclass(frozen=True)
+class Tier:
+    """One retrieval tier: a name, and the score below which it is searched.
+
+    Attributes:
+        name: The tier's name, as stored in the ``tier`` column.
+        fallback_below: For every tier but the first: it is searched only
+            when the best score of the tiers before it is below this BM25
+            value (or they found nothing). ``None`` for the first tier,
+            which is always searched.
+    """
+
+    name: str
+    fallback_below: Optional[float] = None
+
+
+def tier_key(files: Sequence[Path], file_tiers: Optional[Sequence[str]]) -> str:
+    """A key for which file is in which tier; ``""`` when no file has a tier.
+
+    Stored in the database, so a change of tier assignment rebuilds it even
+    when the set of files is the same.
+    """
+    if not file_tiers or not any(file_tiers):
+        return ""
+    lines = sorted(f"{Path(f).resolve()}\t{t}" for f, t in zip(files, file_tiers))
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16]
+
 
 _SETEXT_UNDERLINE = re.compile(r"^(=+|-+)\s*$")
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
@@ -162,13 +196,19 @@ class FtsCorpus:
 
     Args:
         path: The SQLite database ``build`` wrote.
+        tiers: The tiers to search, in order (see ``query``). ``None`` or
+            empty searches every passage at once, as without tiers.
 
     Raises:
         FileNotFoundError: If *path* doesn't exist.
+        ValueError: If the first tier has a ``fallback_below``, a later one
+            hasn't, or two tiers share a name.
     """
 
-    def __init__(self, path: str | Path) -> None:
+    def __init__(self, path: str | Path, tiers: Optional[Sequence[Tier]] = None) -> None:
         self.path = Path(path)
+        self.tiers: list[Tier] = list(tiers or [])
+        _check_tiers(self.tiers)
         if not self.path.is_file():
             raise FileNotFoundError(f"FTS5 index not found: {self.path}")
         # Gradio calls from worker threads; the lock serializes the one connection.
@@ -184,13 +224,23 @@ class FtsCorpus:
 
     @staticmethod
     def build(
-        files: Sequence[Path], path: str | Path, tier: str = "", max_chars: int = MAX_CHUNK_CHARS,
+        files: Sequence[Path],
+        path: str | Path,
+        tier: str = "",
+        max_chars: int = MAX_CHUNK_CHARS,
+        file_tiers: Optional[Sequence[str]] = None,
     ) -> int:
         """Write a fresh database at *path* from *files*; return the number of chunks.
+
+        Every passage of a file gets that file's tier: ``file_tiers[i]`` for
+        ``files[i]`` when given, otherwise *tier* for all of them.
 
         Written to a temporary file first and then moved into place, so a
         failed build never leaves a half-written index that looks fresh.
         """
+        if file_tiers is not None and len(file_tiers) != len(files):
+            raise ValueError(f"file_tiers has {len(file_tiers)} entries for {len(files)} files.")
+        tiers = list(file_tiers) if file_tiers is not None else [tier] * len(files)
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(path.name + ".tmp")
@@ -207,9 +257,10 @@ class FtsCorpus:
             db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
             db.execute("INSERT INTO meta VALUES ('index_version', ?)", (str(INDEX_VERSION),))
             db.execute("INSERT INTO meta VALUES ('max_chars', ?)", (str(max_chars),))
-            for f in files:
+            db.execute("INSERT INTO meta VALUES ('tiers', ?)", (tier_key(files, tiers),))
+            for f, file_tier in zip(files, tiers):
                 text = Path(f).read_text(encoding="utf-8", errors="replace")
-                rows = [(h, body, Path(f).stem, tier) for h, body in chunk_text(text, max_chars)]
+                rows = [(h, body, Path(f).stem, file_tier) for h, body in chunk_text(text, max_chars)]
                 db.executemany("INSERT INTO passages VALUES (?, ?, ?, ?)", rows)
                 n += len(rows)
             db.execute("INSERT INTO passages(passages) VALUES ('optimize')")
@@ -220,8 +271,14 @@ class FtsCorpus:
         return n
 
     @staticmethod
-    def is_fresh(files: Sequence[Path], path: str | Path, max_chars: int = MAX_CHUNK_CHARS) -> bool:
-        """Whether *path* exists, is newer than every file, and was built by this code."""
+    def is_fresh(
+        files: Sequence[Path],
+        path: str | Path,
+        max_chars: int = MAX_CHUNK_CHARS,
+        file_tiers: Optional[Sequence[str]] = None,
+    ) -> bool:
+        """Whether *path* exists, is newer than every file, and was built by this code
+        with the same tier assignment."""
         path = Path(path)
         if not path.is_file() or not files:
             return False
@@ -235,35 +292,94 @@ class FtsCorpus:
                 db.close()
         except sqlite3.Error:
             return False
-        return meta.get("index_version") == str(INDEX_VERSION) and meta.get("max_chars") == str(max_chars)
+        return (
+            meta.get("index_version") == str(INDEX_VERSION)
+            and meta.get("max_chars") == str(max_chars)
+            # A database from before tiers has no key, which is right for one without.
+            and meta.get("tiers", "") == tier_key(files, file_tiers)
+        )
 
     @classmethod
     def from_files(
-        cls, files: Sequence[Path], path: str | Path, max_chars: int = MAX_CHUNK_CHARS,
+        cls,
+        files: Sequence[Path],
+        path: str | Path,
+        max_chars: int = MAX_CHUNK_CHARS,
+        file_tiers: Optional[Sequence[str]] = None,
+        tiers: Optional[Sequence[Tier]] = None,
     ) -> "FtsCorpus":
-        """Open the database at *path*, building it first unless it is fresh for *files*."""
-        if not cls.is_fresh(files, path, max_chars):
-            cls.build(files, path, max_chars=max_chars)
-        return cls(path)
+        """Open the database at *path*, building it first unless it is fresh for *files*.
+
+        Args:
+            files: The source files.
+            path: The database file.
+            max_chars: Longest chunk.
+            file_tiers: The tier name of each file, aligned with *files*.
+                Every name must be one of *tiers*.
+            tiers: The tiers to search, in order (see ``query``).
+
+        Raises:
+            ValueError: If a file's tier isn't one of *tiers*.
+        """
+        if file_tiers is not None:
+            names = {t.name for t in tiers or []}
+            unknown = sorted(set(file_tiers) - names)
+            if unknown:
+                raise ValueError(f"Files assigned to undeclared tier(s) {unknown}.")
+        if not cls.is_fresh(files, path, max_chars, file_tiers):
+            cls.build(files, path, max_chars=max_chars, file_tiers=file_tiers)
+        return cls(path, tiers=tiers)
 
     # ------------------------------------------------------------------
     # Querying
     # ------------------------------------------------------------------
 
-    def query(self, text: str, top_k: int = 5) -> list[QueryResult]:
-        """The *top_k* passages for *text*, best first, scored ``-bm25()``.
+    def query(self, text: str, top_k: int = 5, tier: Optional[str] = None) -> list[QueryResult]:
+        """The *top_k* passages for *text*, scored ``-bm25()``.
 
-        Returns an empty list when *text* has no searchable term or nothing matches.
+        Without tiers, the best *top_k* of all passages, best first. With
+        tiers, the first tier is searched, then each later tier whose
+        ``fallback_below`` is above the best score found so far (or every
+        later tier while nothing was found). A fallback tier is searched
+        because the tiers before it had nothing good, so its results go ahead
+        of theirs: the last tier searched comes first, then the one before
+        it, each best first, cut at *top_k*. When the first tier answers,
+        that is just its best *top_k*.
+
+        Args:
+            text: The question.
+            top_k: How many passages to return.
+            tier: Search only this tier, without the fallback rule.
+
+        Returns:
+            The passages; empty when *text* has no searchable term or nothing matches.
         """
         expr = match_expression(text)
         if expr is None or top_k <= 0:
             return []
+        if tier is not None or not self.tiers:
+            return self._search(expr, top_k, tier)
+
+        found: list[list[QueryResult]] = []
+        best: Optional[float] = None
+        for i, t in enumerate(self.tiers):
+            if i > 0 and best is not None and best >= t.fallback_below:
+                continue
+            results = self._search(expr, top_k, t.name)
+            if results:
+                found.append(results)
+                best = results[0].score if best is None else max(best, results[0].score)
+        return [r for results in reversed(found) for r in results][:top_k]
+
+    def _search(self, expr: str, top_k: int, tier: Optional[str]) -> list[QueryResult]:
+        """The best *top_k* passages matching *expr*, in one tier or in all."""
+        sql = "SELECT body, source, bm25(passages, ?, 1.0) AS rank FROM passages WHERE passages MATCH ?"
+        args: tuple = (HEADING_WEIGHT, expr)
+        if tier is not None:
+            sql += " AND tier = ?"
+            args += (tier,)
         with self._lock:
-            rows = self._db.execute(
-                "SELECT body, source, bm25(passages, ?, 1.0) AS rank FROM passages "
-                "WHERE passages MATCH ? ORDER BY rank LIMIT ?",
-                (HEADING_WEIGHT, expr, top_k),
-            ).fetchall()
+            rows = self._db.execute(sql + " ORDER BY rank LIMIT ?", args + (top_k,)).fetchall()
         return [
             QueryResult(multi_token=(), next_token=None, score=-rank, source=source, excerpt=body)
             for body, source, rank in rows
@@ -293,3 +409,15 @@ class FtsCorpus:
         """Close the database connection."""
         with self._lock:
             self._db.close()
+
+
+def _check_tiers(tiers: Sequence[Tier]) -> None:
+    """Raise ``ValueError`` unless *tiers* is a valid search order."""
+    names = [t.name for t in tiers]
+    if len(set(names)) != len(names):
+        raise ValueError(f"Tier names must be unique, got {names}.")
+    for i, t in enumerate(tiers):
+        if i == 0 and t.fallback_below is not None:
+            raise ValueError(f"The first tier ({t.name!r}) is always searched; it takes no fallback_below.")
+        if i > 0 and t.fallback_below is None:
+            raise ValueError(f"Tier {t.name!r} needs a fallback_below: the score below which it is searched.")

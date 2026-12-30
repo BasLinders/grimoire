@@ -49,6 +49,21 @@ n-gram index of ``GrimoireCorpus``. ``"fts5"`` is ``FtsCorpus``: BM25 over an
 SQLite FTS5 database of heading-led passages, on disk
 (``docs/retrieval_fts5.md``). Its scores are BM25 values, not Jaccard ones, so
 an agent that switches backend needs thresholds fitted for it (roadmap C3c).
+
+With ``fts5``, ``tiers`` splits the files into tiers searched in order::
+
+    "retrieval": {
+        "backend": "fts5",
+        "tiers": [
+            {"name": "rules", "include": ["srd_*.txt", "open5e_*.txt"]},
+            {"name": "forum", "include": ["rpg_se_*.txt"], "fallback_below": 8.0}
+        ]
+    }
+
+A file belongs to the first tier whose ``include`` matches its name
+(case-insensitive ``fnmatch``, after ``corpus_include``); a file in no tier is
+not indexed. The first tier is always searched; a later one only when the
+best score so far is below its ``fallback_below`` (see ``FtsCorpus.query``).
 When ``lora_path`` points to
 a ``.lora`` file the adapter is applied automatically at engine-load time.
 For the multi-agent router all agents should share the same ``checkpoint``
@@ -74,6 +89,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
+@dataclass(frozen=True)
+class RetrievalTier:
+    """One tier of an agent's ``fts5`` retrieval (``retrieval.tiers``)."""
+
+    name: str
+    include: tuple[str, ...]
+    fallback_below: Optional[float] = None
+
+
 if TYPE_CHECKING:
     from grimoire_ai.corpus.corpus import GrimoireCorpus
     from grimoire_ai.corpus.fts import FtsCorpus
@@ -98,6 +122,7 @@ class AgentConfig:
     crag_upper_threshold: Optional[float] = None
     corrective_retry: bool = False
     retrieval_backend: str = "lexical"
+    retrieval_tiers: list[RetrievalTier] = field(default_factory=list)
 
 
 #: Values of an agent's ``retrieval.backend``.
@@ -322,9 +347,33 @@ class AgentRegistry:
         )
 
     def corpus_files(self, key: str) -> list[Path]:
-        """The ``.txt`` files that make up agent *key*'s corpus, in load order."""
-        cfg = self.get(key)
-        return self._corpus_txt_files(cfg.corpus_dirs, cfg.corpus_include)
+        """The ``.txt`` files that make up agent *key*'s corpus, in load order.
+
+        With retrieval tiers, only the files that belong to a tier.
+        """
+        return self._tiered_files(self.get(key))[0]
+
+    def _tiered_files(self, cfg: AgentConfig) -> tuple[list[Path], Optional[list[str]]]:
+        """*cfg*'s corpus files and, with tiers, each one's tier (``None`` without).
+
+        A file belongs to the first tier whose ``include`` matches its name;
+        files in no tier are left out.
+        """
+        import fnmatch
+
+        files = self._corpus_txt_files(cfg.corpus_dirs, cfg.corpus_include)
+        if not cfg.retrieval_tiers:
+            return files, None
+        kept: list[Path] = []
+        tiers: list[str] = []
+        for f in files:
+            name = f.name.lower()
+            for tier in cfg.retrieval_tiers:
+                if any(fnmatch.fnmatchcase(name, pat.lower()) for pat in tier.include):
+                    kept.append(f)
+                    tiers.append(tier.name)
+                    break
+        return kept, tiers
 
     def _corpus_txt_files(
         self, corpus_dirs: list[str], include: Optional[list[str]] = None,
@@ -361,26 +410,35 @@ class AgentRegistry:
     def _agent_corpus(self, cfg: AgentConfig) -> "Optional[GrimoireCorpus | FtsCorpus]":
         """The corpus of *cfg*'s files with its retrieval backend; None when it has no files."""
         if cfg.retrieval_backend == "fts5":
-            from grimoire_ai.corpus.fts import FtsCorpus
+            from grimoire_ai.corpus.fts import FtsCorpus, Tier, tier_key
 
-            txt_files = self._corpus_txt_files(cfg.corpus_dirs, cfg.corpus_include)
+            txt_files, file_tiers = self._tiered_files(cfg)
             if not txt_files:
                 return None
-            return FtsCorpus.from_files(txt_files, self._cache_path(txt_files, "fts", "sqlite"))
+            # The tier assignment is part of the cache key, so two agents with
+            # the same files in different tiers don't rebuild each other's index.
+            cache = self._cache_path(txt_files, "fts", "sqlite", extra=tier_key(txt_files, file_tiers))
+            tiers = [Tier(t.name, t.fallback_below) for t in cfg.retrieval_tiers]
+            return FtsCorpus.from_files(txt_files, cache, file_tiers=file_tiers, tiers=tiers or None)
         return self._scan_corpus_dirs(cfg.corpus_dirs, cfg.corpus_include)
 
     @staticmethod
-    def _cache_path(txt_files: list[Path], kind: str = "lexical", suffix: str = "pkl") -> Path:
+    def _cache_path(
+        txt_files: list[Path], kind: str = "lexical", suffix: str = "pkl", extra: str = "",
+    ) -> Path:
         """Cache file for exactly this set of source files.
 
         Keyed by the files' paths: the freshness check compares modification
         times only, so a cache shared between file sets (one
         ``lexical.pkl`` per directory, as before) would hand an agent whose
-        set had narrowed the stale index of the wider one.
+        set had narrowed the stale index of the wider one. *extra* (the tier
+        assignment, for ``fts5``) is folded in when non-empty; without it the
+        key is unchanged, so existing caches stay valid.
         """
         import hashlib
 
-        key = hashlib.sha256("\n".join(str(f) for f in txt_files).encode("utf-8")).hexdigest()[:12]
+        text = "\n".join(str(f) for f in txt_files) + (f"\n{extra}" if extra else "")
+        key = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
         return txt_files[0].parent / ".cache" / f"{kind}-{key}.{suffix}"
 
     @staticmethod
@@ -436,7 +494,7 @@ class AgentRegistry:
                     f"Agent '{key}': corpus_include must be a list of file-name patterns, "
                     f'e.g. ["srd_*.txt"].'
                 )
-            backend = self._retrieval_backend(key, entry.get("retrieval", {}))
+            backend, tiers = self._retrieval_settings(key, entry.get("retrieval", {}))
             corrective_retry = entry.get("corrective_retry", False)
             crag = entry.get("crag", False)
             if corrective_retry and not crag:
@@ -460,19 +518,58 @@ class AgentRegistry:
                 crag_upper_threshold=entry.get("crag_upper_threshold"),
                 corrective_retry=corrective_retry,
                 retrieval_backend=backend,
+                retrieval_tiers=tiers,
             )
 
     @staticmethod
-    def _retrieval_backend(key: str, retrieval: object) -> str:
-        """Validate an agent's ``retrieval`` block and return its backend."""
+    def _retrieval_settings(key: str, retrieval: object) -> tuple[str, list[RetrievalTier]]:
+        """Validate an agent's ``retrieval`` block; return its backend and tiers."""
         if not isinstance(retrieval, dict):
             raise ValueError(f'Agent \'{key}\': retrieval must be an object, e.g. {{"backend": "fts5"}}.')
-        unknown = sorted(set(retrieval) - {"backend"})
+        unknown = sorted(set(retrieval) - {"backend", "tiers"})
         if unknown:
-            raise ValueError(f"Agent '{key}': unknown retrieval setting(s) {unknown}; only 'backend' is supported.")
+            raise ValueError(
+                f"Agent '{key}': unknown retrieval setting(s) {unknown}; only 'backend' and 'tiers' are supported."
+            )
         backend = retrieval.get("backend", "lexical")
         if backend not in RETRIEVAL_BACKENDS:
             raise ValueError(
                 f"Agent '{key}': retrieval.backend must be one of {list(RETRIEVAL_BACKENDS)}, not {backend!r}."
             )
-        return backend
+        if "tiers" not in retrieval:
+            return backend, []
+        if backend != "fts5":
+            raise ValueError(f"Agent '{key}': retrieval.tiers needs \"backend\": \"fts5\".")
+        return backend, AgentRegistry._parse_tiers(key, retrieval["tiers"])
+
+    @staticmethod
+    def _parse_tiers(key: str, raw: object) -> list[RetrievalTier]:
+        """Validate ``retrieval.tiers`` and return them in search order."""
+        where = f"Agent '{key}': retrieval.tiers"
+        if not isinstance(raw, list) or not raw:
+            raise ValueError(f"{where} must be a non-empty list of tiers.")
+        tiers: list[RetrievalTier] = []
+        for i, t in enumerate(raw):
+            if not isinstance(t, dict):
+                raise ValueError(f"{where}[{i}] must be an object with 'name' and 'include'.")
+            unknown = sorted(set(t) - {"name", "include", "fallback_below"})
+            if unknown:
+                raise ValueError(f"{where}[{i}]: unknown setting(s) {unknown}.")
+            name = t.get("name")
+            if not isinstance(name, str) or not name:
+                raise ValueError(f"{where}[{i}] needs a non-empty 'name'.")
+            include = t.get("include")
+            if not isinstance(include, list) or not include or not all(isinstance(x, str) and x for x in include):
+                raise ValueError(f"{where}[{i}] ({name}): 'include' must be a non-empty list of file-name patterns.")
+            fallback = t.get("fallback_below")
+            if i == 0 and fallback is not None:
+                raise ValueError(f"{where}[0] ({name}) is always searched; it takes no 'fallback_below'.")
+            if i > 0 and (isinstance(fallback, bool) or not isinstance(fallback, (int, float))):
+                raise ValueError(
+                    f"{where}[{i}] ({name}) needs a numeric 'fallback_below': "
+                    "the best score below which it is searched."
+                )
+            if name in {x.name for x in tiers}:
+                raise ValueError(f"{where}: tier name {name!r} is used twice.")
+            tiers.append(RetrievalTier(name, tuple(include), None if fallback is None else float(fallback)))
+        return tiers
